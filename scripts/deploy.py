@@ -26,8 +26,10 @@ def aws(*args, ok_fail=False):
 p = argparse.ArgumentParser()
 p.add_argument("tool")
 p.add_argument("--profile", default="school")
+p.add_argument("--env", nargs="*", default=[], help="extra KEY=VALUE environment variables")
 a = p.parse_args()
 PROFILE, fn = a.profile, f"small-cloud-{a.tool}"
+ENV = {"GRANTS_TABLE": TABLE, **dict(e.split("=", 1) for e in a.env)}
 
 # 1. Grants table: one row per person per tool, keyed by a hash of their link's token.
 if not aws("dynamodb", "describe-table", "--table-name", TABLE, ok_fail=True):
@@ -54,11 +56,14 @@ role_arn = role["Role"]["Arn"]
 zip_path = shutil.make_archive(f"{tempfile.gettempdir()}/{fn}", "zip", f"tools/{a.tool}")
 if aws("lambda", "get-function", "--function-name", fn, ok_fail=True):
     aws("lambda", "update-function-code", "--function-name", fn, "--zip-file", f"fileb://{zip_path}")
+    if a.env:
+        aws("lambda", "wait", "function-updated-v2", "--function-name", fn)
+        aws("lambda", "update-function-configuration", "--function-name", fn, "--environment", json.dumps({"Variables": ENV}))
 else:
     aws("lambda", "create-function", "--function-name", fn, "--runtime", "python3.13",
         "--handler", "handler.lambda_handler", "--role", role_arn, "--zip-file", f"fileb://{zip_path}",
         "--timeout", "10", "--memory-size", "256",
-        "--environment", json.dumps({"Variables": {"GRANTS_TABLE": TABLE}}))
+        "--environment", json.dumps({"Variables": ENV}))
     aws("lambda", "wait", "function-active-v2", "--function-name", fn)
     # 4. Public HTTPS address. The URL itself is open; the function refuses requests without a valid grant.
     aws("lambda", "create-function-url-config", "--function-name", fn, "--auth-type", "NONE")
