@@ -14,6 +14,7 @@ import boto3  # package-provided: AWS SDK, already installed in the Lambda runti
 
 TABLE = boto3.resource("dynamodb").Table(os.environ["GRANTS_TABLE"])
 ORIGIN, SECRET = os.environ["ORIGIN_URL"].rstrip("/"), os.environ["ORIGIN_SECRET"].encode()
+BACKUP = os.environ.get("BACKUP_URL", "")  # copy hosted elsewhere, used when NF's machine is off
 FILE = "/sprint-1-demo.mp4"
 
 
@@ -31,5 +32,8 @@ def lambda_handler(event, context):
     return {"statusCode": 200, "headers": {"Content-Type": "text/html; charset=utf-8"},
             "body": head + f"<h1>Sprint 1 demo</h1><p>Shared with {html.escape(grant['name'])}. "
             "This video is served from my own computer; the cloud only checks your link.</p>"
-            f"<video controls style='width:100%' src='{src}'></video>"
+            f"<video id=v controls style='width:100%' src='{src}'></video>"
+            f"<p id=note></p><script>const v=document.getElementById('v');v.onerror=()=>{{"
+            f"v.src={BACKUP!r};document.getElementById('note').textContent="
+            f"'My computer seems to be off, so this is playing the backup copy.'}};</script>"
             f"<p><a href='{src}'>Open the video directly</a> (the link expires after 2 hours; reload this page for a new one).</p>"}
