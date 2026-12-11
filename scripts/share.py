@@ -2,6 +2,7 @@
 
 Usage (from repo root):
   python scripts/share.py add rivals "Ana"      prints Ana's personal link
+  python scripts/share.py add rivals "Ana" --claim   link locks to the first device that opens it
   python scripts/share.py revoke rivals "Ana"   Ana's link stops working at once
   python scripts/share.py list rivals
 Only a hash of each link's token is stored, so the table never holds a working link.
@@ -34,7 +35,8 @@ if cmd == "add":
     name, token = sys.argv[3], secrets.token_urlsafe(24)
     aws("dynamodb", "put-item", "--table-name", TABLE, "--item", json.dumps({
         "token_hash": {"S": hashlib.sha256(token.encode()).hexdigest()},
-        "tool": {"S": tool}, "name": {"S": name}, "created": {"S": now}}))
+        "tool": {"S": tool}, "name": {"S": name}, "created": {"S": now},
+        **({"claim": {"BOOL": True}} if "--claim" in sys.argv else {})}))
     url = aws("lambda", "get-function-url-config", "--function-name", f"small-cloud-{tool}")["FunctionUrl"]
     print(f"{name}'s link: {url}?t={token}")
 elif cmd == "revoke":

@@ -14,7 +14,20 @@ ROOT = Path(__file__).resolve().parent.parent
 GRANTS = {}  # token_hash -> item, standing in for the DynamoDB table
 
 
+class AlreadyClaimed(Exception):
+    pass
+
+
 class FakeTable:
+    meta = types.SimpleNamespace(client=types.SimpleNamespace(
+        exceptions=types.SimpleNamespace(ConditionalCheckFailedException=AlreadyClaimed)))
+
+    def update_item(self, Key, ExpressionAttributeValues, **_):
+        item = GRANTS[Key["token_hash"]]
+        if "claimed" in item:
+            raise AlreadyClaimed
+        item["claimed"] = ExpressionAttributeValues[":c"]
+
     def get_item(self, Key):
         item = GRANTS.get(Key["token_hash"])
         return {"Item": item} if item else {}
@@ -44,7 +57,8 @@ RIVALS, VIDEO = load("rivals"), load("video")
 
 
 def grant(token, tool, name="Ana", **extra):
-    GRANTS[hashlib.sha256(token.encode()).hexdigest()] = {"tool": tool, "name": name, **extra}
+    key = hashlib.sha256(token.encode()).hexdigest()
+    GRANTS[key] = {"token_hash": key, "tool": tool, "name": name, **extra}
 
 
 def get(handler, token=None, **params):
@@ -90,6 +104,50 @@ class Hostile(unittest.TestCase):
         headers = get(RIVALS, "good")["headers"]
         self.assertEqual(headers.get("Cache-Control"), "no-store")
         self.assertEqual(headers.get("Referrer-Policy"), "no-referrer")
+
+
+def visit(token, method="GET", cookies=()):
+    os.environ["AWS_LAMBDA_FUNCTION_NAME"] = "small-cloud-rivals"
+    return RIVALS.lambda_handler({"queryStringParameters": {"t": token}, "rawQueryString": f"t={token}",
+                                  "requestContext": {"http": {"method": method}}, "cookies": list(cookies)}, None)
+
+
+def device_cookie(response):
+    return response["cookies"][0].split(";")[0]
+
+
+class ClaimLink(unittest.TestCase):
+    def setUp(self):
+        GRANTS.clear()
+        grant("once", "rivals", claim=True)
+
+    def test_link_preview_does_not_use_up_the_link(self):
+        for _ in range(3):
+            self.assertIn("Open on this device", visit("once")["body"])
+        self.assertEqual(visit("once", "POST")["statusCode"], 303)
+
+    def test_claiming_device_gets_the_tool(self):
+        cookie = device_cookie(visit("once", "POST"))
+        self.assertIn("Team comp checker</h1>", visit("once", cookies=[cookie])["body"])
+
+    def test_leaked_link_fails_on_another_device(self):
+        cookie = device_cookie(visit("once", "POST"))
+        self.assertEqual(visit("once")["statusCode"], 403)
+        self.assertEqual(visit("once", "POST")["statusCode"], 403)
+        forged = cookie.split("=")[0] + "=guess"
+        self.assertEqual(visit("once", cookies=[forged])["statusCode"], 403)
+
+    def test_second_claim_loses_the_race(self):
+        stale = dict(next(iter(GRANTS.values())))  # read before the other device wrote
+        visit("once", "POST")
+        gate = sys.modules["gate"]
+        late = gate.claim_step(FakeTable(), stale, {"requestContext": {"http": {"method": "POST"}}})
+        self.assertEqual(late["statusCode"], 403)
+
+    def test_revoke_beats_the_cookie(self):
+        cookie = device_cookie(visit("once", "POST"))
+        next(iter(GRANTS.values()))["revoked"] = "now"
+        self.assertEqual(visit("once", cookies=[cookie])["statusCode"], 403)
 
 
 if __name__ == "__main__":

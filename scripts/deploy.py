@@ -46,11 +46,15 @@ if not role:
                "--assume-role-policy-document", "file://scripts/lambda-trust.json")
     aws("iam", "attach-role-policy", "--role-name", ROLE,
         "--policy-arn", "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole")
-    aws("iam", "put-role-policy", "--role-name", ROLE, "--policy-name", "read-grants",
-        "--policy-document", json.dumps({"Version": "2012-10-17", "Statement": [
-            {"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": table_arn}]}))
     time.sleep(10)  # new roles take a few seconds before Lambda accepts them
 role_arn = role["Role"]["Arn"]
+# Read any grant; the only thing it may write is the "claimed" field.
+aws("iam", "put-role-policy", "--role-name", ROLE, "--policy-name", "read-grants",
+    "--policy-document", json.dumps({"Version": "2012-10-17", "Statement": [
+        {"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": table_arn},
+        {"Effect": "Allow", "Action": "dynamodb:UpdateItem", "Resource": table_arn, "Condition": {
+            "ForAllValues:StringEquals": {"dynamodb:Attributes": ["token_hash", "claimed"]},
+            "StringEqualsIfExists": {"dynamodb:ReturnValues": ["NONE", "UPDATED_OLD", "UPDATED_NEW"]}}}]}))
 
 # 3. Zip the tool folder and create or update the function.
 build = tempfile.mkdtemp()

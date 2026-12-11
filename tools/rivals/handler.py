@@ -10,7 +10,7 @@ import json
 import os
 
 import boto3  # package-provided: AWS SDK, already installed in the Lambda runtime
-from gate import HEADERS, find_grant  # ours: shared/gate.py
+from gate import HEADERS, claim_step, find_grant  # ours: shared/gate.py
 
 TABLE = boto3.resource("dynamodb").Table(os.environ["GRANTS_TABLE"])
 HEROES = json.load(open("heroes.json"))["rows"]
@@ -37,6 +37,10 @@ def lambda_handler(event, context):
     if not grant:
         return page("<h1>No access</h1><p>This link doesn't work, or access was taken away. "
                     "Ask the person who sent it for a new one.</p>", 403)
+
+    waiting = claim_step(TABLE, grant, event)
+    if waiting:
+        return waiting
 
     picked = [h for h in params.get("h", "").split(",") if h in NAMES][:6]
     roles = {}

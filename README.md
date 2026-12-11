@@ -34,4 +34,6 @@ python scripts/check_live.py                 # live check of rivals and probe
 
 As of 2026-12-11, `rivals` and `probe` are locked down on AWS; `video` is not.
 
+`python scripts/share.py add rivals "Ana" --claim` makes a link that locks to the first device that opens it (a button press, so link previews don't use it up). It's a step toward passkeys: it stops a link leaked afterwards, but not someone who opens it first.
+
 Known gaps: DNS lookups still resolve from a locked tool; a video URL already issued keeps working for up to 2 hours after revoke; the tool's code runs with the same AWS role as the access check.
