@@ -19,6 +19,12 @@ def share(*args):
                           capture_output=True, text=True, check=True).stdout.strip()
 
 
+def coded(*args):
+    """share.py add for a link with a setup code: (link, code). Never printed."""
+    out = share("add", *args)
+    return out.split("link: ")[1].split()[0], out.split("setup code: ")[1].split()[0]
+
+
 def get(url, opener=urllib.request.build_opener(), data=None):
     """Return (status code, page text). Passing data makes it a POST."""
     try:
@@ -67,6 +73,32 @@ try:
     check("claiming device gets the tool", status == 200 and "Team comp checker</h1>" in page)
     check("claiming device can come back", get(locked, device)[0] == 200)
     check("another device is refused", get(locked)[0] == 403)
+    guarded, code = coded("comp", name + "-code", "--claim")
+    wrong = f"code={(int(code) + 1) % 10 ** 6:06d}".encode()
+    device = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    check("a link with a setup code asks for it", "name=code" in get(guarded, device)[1])
+    status, page = get(guarded, device, data=b"")
+    check("pressing the button without the code gets nowhere", status == 403 and "enter the 6-digit code" in page)
+    status, page = get(guarded, device, data=wrong)
+    check("a wrong code is refused", status == 403 and "wrong code" in page)
+    status, page = get(guarded, device, data=b"code=" + code.encode())
+    check("the right code claims the link", status == 200 and "Team comp checker</h1>" in page)
+    check("no code is needed after that", get(guarded, device)[0] == 200)
+    guessed, code = coded("comp", name + "-guess", "--claim")
+    wrong = f"code={(int(code) + 1) % 10 ** 6:06d}".encode()
+    with ThreadPoolExecutor(8) as pool:
+        pages = [p for _, p in pool.map(lambda _: get(guessed, data=wrong), range(16))]
+    looked = sum("<p>wrong code</p>" in p for p in pages)
+    # Fewer than 16 replies could be throttled by Lambda (account limit 10), never more than 5 looked at.
+    check("guesses sent at the same moment: no more than 5 are looked at", 1 <= looked <= 5)
+    for _ in range(5):
+        get(guessed, data=wrong)
+    status, page = get(guessed, data=b"code=" + code.encode())
+    check("after 5 wrong codes even the right one is refused", status == 403 and "This link is locked" in page)
+    open_one = share("add", "comp", name + "-nocode", "--claim", "--no-code").split("link: ")[1]
+    device = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    status, page = get(open_one, device, data=b"")
+    check("--no-code link needs no code", status == 200 and "Team comp checker</h1>" in page)
     comp = share("add", "comp", name).split("link: ")[1]
     nosy = share("add", "nosy", name).split("link: ")[1]
     short = share("add", "comp", name + "-short", "--days", "0").split("link: ")[1]
@@ -127,12 +159,12 @@ try:
     check("saving at the same moment never silently loses a name", not lost)
     check("the one who clashes is told to try again", clashed)
     check("signup list is left empty", "Nobody yet" in get(a)[1])
-    keyed = share("add", "comp", name + "-passkey", "--passkey").split("link: ")[1]
+    keyed, code = coded("comp", name + "-passkey", "--passkey")
     # A Node script plays the browser and the passkey. The link goes in by environment, never printed.
-    walk = subprocess.run(["node", "scripts/check_passkey.mjs"], env={**os.environ, "LINK": keyed},
+    walk = subprocess.run(["node", "scripts/check_passkey.mjs"], env={**os.environ, "LINK": keyed, "CODE": code},
                           capture_output=True, text=True, timeout=180)
     if walk.returncode:
-        print(walk.stderr.replace(keyed.split("t=")[1], "<token>"))
+        print(walk.stderr.replace(keyed.split("t=")[1], "<token>").replace(code, "<code>"))
     check("passkey walk-through ran to the end", walk.returncode == 0)
     for label, ok in json.loads(walk.stdout or "[]"):
         check(label, ok)
@@ -149,6 +181,8 @@ finally:
     share("revoke", "repo-stats", name)
     share("revoke", "comp", name + "-short")
     share("revoke", "comp", name + "-passkey")
+    for extra in ("-code", "-guess", "-nocode"):
+        share("revoke", "comp", name + extra)
     share("revoke", "comp", name + "-rate")
 check("revoked repo-stats link is refused", get(stats)[0] == 403)
 check("revoked signup links are refused", all(get(url)[0] == 403 for url in signups.values()))
@@ -191,6 +225,11 @@ check("the gateway can't write a change that names no fields",
       not allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants))
 check("the gateway can still claim a link", allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants,
                                                     ("dynamodb:Attributes", "stringList", "token_hash,claimed")))
+check("the gateway can count code tries but not change a link's code",
+      allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants,
+              ("dynamodb:Attributes", "stringList", "token_hash,code_tries"))
+      and not allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants,
+                      ("dynamodb:Attributes", "stringList", "token_hash,code_hash")))
 check("the gateway can't add, delete or list links", not any(
     allowed("small-cloud-gateway", action, grants) for action in ("dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Scan")))
 sys.exit(f"{len(failed)} check(s) failed" if failed else 0)

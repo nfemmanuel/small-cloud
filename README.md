@@ -34,7 +34,7 @@ python scripts/check_live.py                 # live check of rivals and probe
 
 As of 2026-12-11, `rivals` and `probe` are locked down on AWS; `video` is not.
 
-`python scripts/share.py add rivals "Ana" --claim` makes a link that locks to the first device that opens it (a button press, so link previews don't use it up). It's a step toward passkeys: it stops a link leaked afterwards, but not someone who opens it first.
+`python scripts/share.py add rivals "Ana" --claim` makes a link that locks to the first device that opens it (a button press, so link previews don't use it up). It's a step toward passkeys: it stops a link leaked afterwards. For apps behind the gateway, the setup code (below) also stops someone who opens it first.
 
 Known gaps (standalone tools): DNS lookups still resolve from a locked tool; a video URL already issued keeps working for up to 2 hours after revoke; the tool's code runs with the same AWS role as the access check.
 
@@ -126,11 +126,22 @@ The app stays sealed: it has no database access. The gateway reads and writes fo
 python scripts/sc.py share
 ```
 
-Opens a page on your own computer. Pick an app, see who has access (how each link is protected and whether its first visit has happened, when it expires, which ones were revoked), add a person by name, remove them with one button, and see recent visits. A new person gets a passkey link that lasts 7 days unless you change it. Their link is shown once, with a Copy button; only its hash is stored.
+Opens a page on your own computer. Pick an app, see who has access (how each link is protected and whether its first visit has happened, when it expires, which ones were revoked), add a person by name, remove them with one button, and see recent visits. A new person gets a passkey link that lasts 7 days unless you change it. Their link and setup code are shown once; only hashes are stored.
 
 The page uses your AWS credentials, so it adds nothing to the cloud: it listens only on 127.0.0.1, every page and button needs a random key made at start, and requests addressed to any other host name are refused.
 
 Limits: only apps behind the gateway are listed, only the person with the AWS credentials can share, and sending the link is still up to you.
+
+## Setup codes
+
+A passkey or `--claim` link belongs to whoever sets it up first, so a link that leaks before Ana opens it could be taken. For apps behind the gateway, making such a link also makes a 6-digit code. Send it a different way than the link: say it aloud, or use another app.
+
+- Asked only on the first visit (the claim button, or creating the passkey).
+- 5 wrong codes lock the link for good, even for the right code; the share box says so. Revoke it and make a new one. Guesses sent at the same moment are counted one by one.
+- Shown once. Only a hash is stored, and the gateway can count tries but not change the hash.
+- `--no-code` (or the checkbox in the share box) leaves it out. Links made before codes existed work as before. Standalone tools don't use codes.
+
+Limits: someone who gets both the link and the code can still take it, and anyone holding the link can lock it on purpose by guessing wrong 5 times.
 
 ## Passkey links
 
@@ -139,7 +150,7 @@ python scripts/share.py add comp "Ana" --passkey --days 7
 node --test tests/passkey.test.mjs
 ```
 
-The first visit asks Ana to create a passkey (fingerprint, face or device PIN). After that the link only opens with that passkey, so a copied link is useless. A sign-in lasts 12 hours. Only one passkey can ever take a link; if Ana loses it, revoke and send a new link. Whoever opens the link first gets to register, so this does not protect a link stolen before Ana uses it. To spot that, the share box says whether each passkey link has been set up, and the sign-in page tells Ana to ask for a new link if she never set one up.
+The first visit asks Ana for her setup code, then to create a passkey (fingerprint, face or device PIN). After that the link only opens with that passkey, so a copied link is useless. A sign-in lasts 12 hours. Only one passkey can ever take a link; if Ana loses it, revoke and send a new link.
 
 Only apps behind the gateway support this. The signature check is its own function (`passkey/verify.mjs`) with no public address and no permission beyond writing logs; the gateway keeps the state (`shared/passkey.py`).
 

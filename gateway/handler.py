@@ -177,7 +177,8 @@ def lambda_handler(event, context):
         return say(429, "Too many requests", "This link was used too often. Wait a minute, then reload.")
     waiting = claim_step(TABLE, grant, event)
     if waiting:
-        record(app, grant["name"], "claim" if waiting["statusCode"] != 403 else "other-device")
+        usual = "claim" if waiting["statusCode"] != 403 else "other-device"
+        record(app, grant["name"], waiting.pop("sc_log", usual))
         return waiting
 
     body = event.get("body") or ""
@@ -185,7 +186,8 @@ def lambda_handler(event, context):
         body = base64.b64decode(body).decode(errors="replace")
     waiting = passkey_step(TABLE, grant, event, body, verify_passkey)
     if waiting:
-        record(app, grant["name"], "passkey" if waiting["statusCode"] == 200 else "passkey-refused")
+        usual = "passkey" if waiting["statusCode"] == 200 else "passkey-refused"
+        record(app, grant["name"], waiting.pop("sc_log", usual))
         return waiting
 
     posted = event.get("requestContext", {}).get("http", {}).get("method") == "POST"

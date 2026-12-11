@@ -6,7 +6,7 @@ It uses your AWS credentials, so only you can reach it:
   - every page and button needs the random key in the address printed at start, so another website
     open in your browser can't press the buttons;
   - it answers only to the names 127.0.0.1 and localhost, so a website can't point its own name here.
-A new link is shown once, on the page that made it. It is never saved or logged.
+A new link and its setup code are shown once, on the page that made them. They are never saved or logged.
 """
 import html
 import secrets
@@ -18,6 +18,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import sc  # ours: scripts/sc.py
 import share  # ours: scripts/share.py
+
+CODE_TRIES = 5  # same number as shared/gate.py, which does the locking
 
 PORT = 8898
 PREFIX = "small-cloud-app-"  # every app behind the gateway is a function with this name in front
@@ -53,6 +55,9 @@ def person(grant):
     how = ("passkey, " + ("set up" if "pk_public" in grant else "not set up yet") if "need_passkey" in grant
            else "locked to device, " + ("opened" if "claimed" in grant else "not opened yet") if "claim" in grant
            else "plain")
+    if ("code_hash" in grant and "pk_public" not in grant and "claimed" not in grant
+            and int(grant.get("code_tries", {}).get("N", 0)) >= CODE_TRIES):
+        how += ", LOCKED by wrong codes: make a new link"
     return {"name": grant["name"]["S"], "state": state, "how": how,
             "expires": time.strftime("%b %d %H:%M", time.localtime(expires)) if expires else "never"}
 
@@ -67,13 +72,16 @@ def options(choices, chosen):
 
 
 def app_part(key, app, new):
-    """Everything about the chosen app. new is (name, link) right after adding someone."""
+    """Everything about the chosen app. new is (name, link, setup code or None) right after adding someone."""
     hidden = f"<input type=hidden name=k value='{key}'><input type=hidden name=app value='{app}'>"
     out = ""
     if new:
-        name, link = (html.escape(x) for x in new)
+        name, link, code = (html.escape(x or "") for x in new)
         out += (f"<div id=new><h2>Link for {name}</h2><p>Send it to them now. It is shown only this once.</p>"
-                f"<input id=link readonly value='{link}'> <button id=copy type=button>Copy</button></div>")
+                f"<input id=link readonly value='{link}'> <button id=copy type=button>Copy</button>"
+                + (f"<p>Setup code: <b id=code>{code}</b></p><p>Tell them the code a different way than the link "
+                   "(say it, or use another app). They type it once, on their first visit.</p>" if code else "")
+                + "</div>")
     people = [person(g) for g in sorted(share.grants(app), key=lambda g: g["created"]["S"], reverse=True)]
     active = [p for p in people if p["state"] == "active"]
     ended = [p for p in people if p["state"] != "active"]
@@ -89,7 +97,9 @@ def app_part(key, app, new):
     out += (f"<h2>Add a person</h2><form method=post action=/add>{hidden}"
             "<p><input name=name required maxlength=40 placeholder='Their name' autocomplete=off></p>"
             f"<p><select name=how>{options(PROTECTION, 'passkey')}</select> "
-            f"<select name=days>{options(DAYS, '7')}</select> <button>Make their link</button></p></form>")
+            f"<select name=days>{options(DAYS, '7')}</select> <button>Make their link</button></p>"
+            "<p class=quiet><input type=checkbox name=nocode value=yes id=nocode> <label for=nocode>No setup code "
+            "(otherwise passkey and device links ask for a 6-digit code on the first visit)</label></p></form>")
     seen = [v for v in sc.visits(hours=7 * 24) if v["app"] == app][-15:]
     out += "<h2>Recent visits</h2>"
     out += table(["When", "Who", "What happened"], [
@@ -159,9 +169,9 @@ class Page(BaseHTTPRequestHandler):
             how, days = form.get("how"), form.get("days")
             if how not in PROTECTION or days not in DAYS:
                 return self.reply(400, "<h1>That didn't work</h1><p>Unknown choice.</p>")
-            link = share.add(app, name, claim=how == "device", passkey=how == "passkey",
-                             days=None if days == "never" else int(days))
-            return self.show(app, new=(name, link))
+            link, code = share.add(app, name, claim=how == "device", passkey=how == "passkey",
+                                   days=None if days == "never" else int(days), code="nocode" not in form)
+            return self.show(app, new=(name, link, code))
         if self.path == "/remove":
             share.revoke(app, name)
             home = "/?" + urlencode({"k": self.server.key, "app": app})

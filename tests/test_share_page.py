@@ -117,6 +117,29 @@ class SharePage(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertNotIn(token, self.get()[1])  # gone on the next page
 
+    def test_setup_code_is_shown_once_and_only_its_hash_stored(self):
+        page = self.add()[1]
+        code = re.search(r"Setup code: <b id=code>(\d{6})</b>", page).group(1)
+        (grant,) = GRANTS.values()
+        # The same hash shared/gate.py will compare against.
+        self.assertEqual(grant["code_hash"]["S"],
+                         hashlib.sha256((grant["token_hash"]["S"] + code).encode()).hexdigest())
+        self.assertNotIn(f'"{code}"', json.dumps(CALLS))
+        self.assertNotIn("Setup code: <b", self.get()[1])
+
+    def test_no_setup_code_for_plain_links_opt_outs_and_standalone_tools(self):
+        self.assertNotIn("Setup code: <b", self.add("Ana", how="plain")[1])
+        self.assertNotIn("Setup code: <b", self.add("Ben", nocode="yes")[1])
+        real = sc.aws
+        sc.aws = lambda *a, **kw: None if a[:2] == ("lambda", "get-function") else real(*a, **kw)
+        self.assertIsNone(share.add("rivals", "Cy", claim=True)[1])
+        self.assertFalse(any("code_hash" in g for g in GRANTS.values()))
+
+    def test_a_link_locked_by_wrong_codes_says_so(self):
+        self.add("Ana")
+        next(iter(GRANTS.values()))["code_tries"] = {"N": "5"}
+        self.assertIn("passkey, not set up yet, LOCKED by wrong codes", self.get()[1])
+
     def test_other_choices(self):
         self.add("Ben", how="device", days="never")
         self.add("Cy", how="plain", days="30")

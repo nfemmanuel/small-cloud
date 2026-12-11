@@ -8,6 +8,8 @@ import json
 import secrets
 import time
 
+from gate import CODE_TRIES, LOCKED, check_code  # ours: shared/gate.py
+
 CHALLENGE_SECONDS, SESSION_SECONDS = 300, 12 * 3600
 
 
@@ -41,6 +43,10 @@ def passkey_step(table, grant, event, body, verify):
     key = {"token_hash": grant["token_hash"]}
 
     if action == "start":
+        # Making the first passkey needs the setup code. Without it there is no challenge, so no "finish".
+        problem = None if "pk_public" in grant else check_code(table, grant, message.get("code"))
+        if problem:
+            return _json(403, {"error": problem}, sc_log="code-locked" if problem == LOCKED else "wrong-code")
         challenge = secrets.token_urlsafe(32)
         table.update_item(Key=key, UpdateExpression="SET pk_challenge = :c, pk_challenge_until = :u",
                           ExpressionAttributeValues={":c": challenge, ":u": int(time.time()) + CHALLENGE_SECONDS})
@@ -86,9 +92,15 @@ def _page(grant):
     words = ("Set up a passkey so only you can use this link." if first
              else "Use the passkey you set up for this link. If you never set one up, someone else opened "
                   "this link before you: tell the person who sent it, so they can send you a new one.")
+    box = ""
+    if first and "code_hash" in grant:
+        box = ("<p>Type the 6-digit code you were given. It is not part of the link.</p>"
+               "<p><input id=code inputmode=numeric autocomplete=one-time-code maxlength=7></p>")
+        if int(grant.get("code_tries", 0)) >= CODE_TRIES:
+            words, box = f"This link is locked: {LOCKED}.", ""
     body = ("<!doctype html><meta name=viewport content='width=device-width'><title>Confirm it's you</title>"
             "<body style='font-family:sans-serif;max-width:640px;margin:2em auto;padding:0 1em'>"
-            f"<h1>Confirm it's you</h1><p>{words}</p><button id=go>Continue with passkey</button><p id=msg></p>"
+            f"<h1>Confirm it's you</h1><p>{words}</p>{box}<button id=go>Continue with passkey</button><p id=msg></p>"
             f"<script nonce='{nonce}'>{SCRIPT}</script>")
     return {"statusCode": 200, "body": body, "headers": {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
@@ -108,7 +120,8 @@ async function call(message) {
 }
 document.getElementById('go').onclick = async () => {
   try {
-    const s = await call({sc_action:'start'});
+    const box = document.getElementById('code');
+    const s = await call({sc_action:'start', code: box ? box.value : ''});
     let made, response;
     if (s.credentialId) {
       made = await navigator.credentials.get({publicKey:{challenge: decode(s.challenge), userVerification:'required',

@@ -131,10 +131,11 @@ def up():
         "--runtime", "nodejs22.x", "--handler", "verify.handler", "--role", role(PASSKEY, LOG_POLICY),
         "--timeout", "5", "--memory-size", "256"])
     arn = role(GATEWAY_ROLE, LOG_POLICY)
-    # The gateway may read grants, write only the claim, passkey and rate limit fields, read and write
-    # saved data, and run apps and the passkey check. Nothing else.
+    # The gateway may read grants, write only the claim, passkey, setup code try count and rate limit
+    # fields (never the code's hash), read and write saved data, and run apps and the passkey check. Nothing else.
     writable = ["token_hash", "claimed", "pk_challenge", "pk_challenge_until", "pk_session",
-                "pk_session_until", "pk_public", "pk_credential", "rl_minute", "rl_count"]
+                "pk_session_until", "pk_public", "pk_credential", "rl_minute", "rl_count",
+                "code_tries"]
     aws("iam", "put-role-policy", "--role-name", GATEWAY_ROLE, "--policy-name", "gateway",
         "--policy-document", json.dumps({"Version": "2012-10-17", "Statement": [
             {"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": table_arn},
