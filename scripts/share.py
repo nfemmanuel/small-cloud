@@ -10,7 +10,6 @@ Only a hash of each link's token is stored, so the table never holds a working l
 """
 import hashlib
 import json
-import os
 import secrets
 import subprocess
 import sys
@@ -48,7 +47,9 @@ if cmd == "add":
         "tool": {"S": tool}, "name": {"S": name}, "created": {"S": now},
         **({"claim": {"BOOL": True}} if "--claim" in sys.argv else {}),
         **expiry()}))
-    if os.path.isdir(f"apps/{tool}"):  # apps live behind the gateway, at <gateway>/<app>
+    is_app = subprocess.run(["aws", "lambda", "get-function", "--function-name", f"small-cloud-app-{tool}",
+                             "--profile", PROFILE], capture_output=True).returncode == 0
+    if is_app:  # apps live behind the gateway, at <gateway>/<app>
         url = aws("lambda", "get-function-url-config", "--function-name", "small-cloud-gateway")["FunctionUrl"] + tool
     else:
         url = aws("lambda", "get-function-url-config", "--function-name", f"small-cloud-{tool}")["FunctionUrl"]

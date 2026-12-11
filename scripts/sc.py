@@ -3,11 +3,13 @@
 Usage (from repo root):
   python scripts/sc.py up              create or update the gateway
   python scripts/sc.py deploy comp     deploy apps/comp as a sealed app
+  python scripts/sc.py publish examples/hello "Ana"    deploy a folder and get Ana's link
   python scripts/sc.py log             who opened what in the last 24 hours
 Then share it:  python scripts/share.py add comp "Ana" --claim --days 7
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -98,19 +100,35 @@ def sealed_network():
     return f"SubnetIds={subnets[0]['SubnetId']},SecurityGroupIds={group}"
 
 
-def deploy(app):
+def deploy(target):
+    """target is a folder holding app.py or app.mjs, or the name of one under apps/."""
+    folder = target if os.path.isdir(target) else f"apps/{target}"
+    app = os.path.basename(os.path.normpath(folder)).lower()
+    if not re.fullmatch(r"[a-z0-9-]{1,30}", app):
+        raise SystemExit(f"Folder name '{app}' must be lowercase letters, numbers and dashes.")
+    if not any(os.path.exists(f"{folder}/{f}") for f in ("app.py", "app.mjs")):
+        raise SystemExit(f"No app.py or app.mjs in {folder}")
     name = f"small-cloud-app-{app}"
     # The app's role has no permissions beyond writing logs and joining the private network.
     arn = role(APP_ROLE, VPC_POLICY)
     # app.mjs means JavaScript, app.py means Python. Each has a small wrapper that calls handle().
-    if os.path.exists(f"apps/{app}/app.mjs"):
+    if os.path.exists(f"{folder}/app.mjs"):
         wrapper, language = "runtime-node", ["--runtime", "nodejs22.x", "--handler", "index.handler"]
     else:
         wrapper, language = "runtime", ["--runtime", "python3.13", "--handler", "runtime.lambda_handler"]
-    push(name, package(name, f"apps/{app}", wrapper), [
+    push(name, package(name, folder, wrapper), [
         *language, "--role", arn, "--timeout", "5", "--memory-size", "256",
         "--vpc-config", sealed_network()])
     print(f"{app} is deployed (no public address; reached only through the gateway)")
+    return app
+
+
+def publish(folder, person):
+    """Deploy a folder and make one locked, one-week link for one person."""
+    started = time.time()
+    app = deploy(folder)
+    subprocess.run([sys.executable, "scripts/share.py", "add", app, person, "--claim", "--days", "7"], check=True)
+    print(f"took {time.time() - started:.0f} seconds")
 
 
 def log():
@@ -130,6 +148,8 @@ if __name__ == "__main__":
         up()
     elif command == "deploy" and len(sys.argv) > 2:
         deploy(sys.argv[2])
+    elif command == "publish" and len(sys.argv) > 3:
+        publish(sys.argv[2], sys.argv[3])
     elif command == "log":
         log()
     else:

@@ -53,6 +53,7 @@ python scripts/sc.py deploy comp                          # apps/comp (Python)
 python scripts/sc.py deploy split                         # apps/split (JavaScript, app.mjs)
 python scripts/share.py add comp "Ana" --claim --days 7   # Ana's link: her device only, one week
 python scripts/sc.py log                                  # who opened what
+python scripts/sc.py publish examples/hello "Ana"         # any folder to a link, in one command
 ```
 
 How a visit works: the gateway checks the link, then runs the app and returns its HTML. The app has no public address, no internet, no permission to read the grants table, never sees the token, and its page can't run scripts. `apps/nosy` tries to break this and reports "blocked".
