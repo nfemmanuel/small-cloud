@@ -154,5 +154,5 @@ The first visit asks Ana for her setup code, then to create a passkey (fingerpri
 
 Only apps behind the gateway support this. The signature check is its own function (`passkey/verify.mjs`) with no public address and no permission beyond writing logs; the gateway keeps the state (`shared/passkey.py`).
 
-Tested with a software authenticator (offline tests and `scripts/check_live.py` against AWS), not yet with a real phone or browser prompt.
+Tested with a software authenticator (offline tests and `scripts/check_live.py` against AWS), and in headless Edge with the browser's virtual authenticator (`node scripts/check_browser.mjs`: setup with the code, reload, a second browser refused, removal). Not yet tried with a real fingerprint, face or phone prompt.
 
