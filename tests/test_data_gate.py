@@ -178,11 +178,12 @@ class Commands(unittest.TestCase):
 
     def test_redeploy_without_the_file_clears_the_reads(self):
         calls = []
-        self.fake(aws=lambda *a, **_: calls.append(a), role=lambda *a: "arn", push=lambda *a: False,
-                  package=lambda *a: "zip", sealed_network=lambda: "net")
+        self.fake(aws=lambda *a, **_: calls.append(a), role=lambda *a, **k: "arn", push=lambda *a: True,
+                  package=lambda *a: "zip", sealed_network=lambda: "net", account_region=lambda: "arn:aws:lambda:r:1")
         with redirect_stdout(io.StringIO()):
             sc.deploy(str(base.ROOT / "examples" / "hello"))
-        item = json.loads(calls[-1][calls[-1].index("--item") + 1])
+        put = [c for c in calls if "put-item" in c][-1]
+        item = json.loads(put[put.index("--item") + 1])
         self.assertEqual(item, {"token_hash": {"S": "manifest#hello"}, "reads": {"L": []}})
 
     def test_secret_comes_from_stdin_and_never_goes_on_a_command_line(self):

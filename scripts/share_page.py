@@ -48,8 +48,12 @@ def person(grant):
     """One row of the access list, in plain words."""
     expires = int(grant["expires"]["N"]) if "expires" in grant else None
     state = "revoked" if "revoked" in grant else "expired" if expires and time.time() > expires else "active"
-    return {"name": grant["name"]["S"], "state": state,
-            "how": "passkey" if "need_passkey" in grant else "locked to device" if "claim" in grant else "plain",
+    # Whether the first visit has happened: a passkey link set up when its person says they never opened
+    # it was opened by someone else first.
+    how = ("passkey, " + ("set up" if "pk_public" in grant else "not set up yet") if "need_passkey" in grant
+           else "locked to device, " + ("opened" if "claimed" in grant else "not opened yet") if "claim" in grant
+           else "plain")
+    return {"name": grant["name"]["S"], "state": state, "how": how,
             "expires": time.strftime("%b %d %H:%M", time.localtime(expires)) if expires else "never"}
 
 

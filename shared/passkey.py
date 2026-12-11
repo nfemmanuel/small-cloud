@@ -44,7 +44,9 @@ def passkey_step(table, grant, event, body, verify):
         challenge = secrets.token_urlsafe(32)
         table.update_item(Key=key, UpdateExpression="SET pk_challenge = :c, pk_challenge_until = :u",
                           ExpressionAttributeValues={":c": challenge, ":u": int(time.time()) + CHALLENGE_SECONDS})
-        return _json(200, {"challenge": challenge, "credentialId": grant.get("pk_credential"), "name": grant["name"]})
+        # The name is only needed to make a passkey, so a copied link no longer tells whose it is.
+        return _json(200, {"challenge": challenge, "credentialId": grant.get("pk_credential"),
+                           **({"name": grant["name"]} if "pk_public" not in grant else {})})
 
     if action != "finish" or "pk_challenge" not in grant or time.time() > int(grant["pk_challenge_until"]):
         return _json(403, {"error": "start again"})
@@ -82,7 +84,8 @@ def _page(grant):
     nonce = secrets.token_urlsafe(12)  # lets this one script run and no other
     first = "pk_public" not in grant
     words = ("Set up a passkey so only you can use this link." if first
-             else "Use the passkey you set up for this link.")
+             else "Use the passkey you set up for this link. If you never set one up, someone else opened "
+                  "this link before you: tell the person who sent it, so they can send you a new one.")
     body = ("<!doctype html><meta name=viewport content='width=device-width'><title>Confirm it's you</title>"
             "<body style='font-family:sans-serif;max-width:640px;margin:2em auto;padding:0 1em'>"
             f"<h1>Confirm it's you</h1><p>{words}</p><button id=go>Continue with passkey</button><p id=msg></p>"

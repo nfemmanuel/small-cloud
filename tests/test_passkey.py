@@ -94,6 +94,15 @@ class Passkey(unittest.TestCase):
         self.assertEqual(self.finish()["statusCode"], 403)
         self.assertEqual(self.asked, [])
 
+    def test_copied_link_does_not_say_whose_it_is_once_set_up(self):
+        self.assertEqual(json.loads(self.step({"sc_action": "start"})["body"])["name"], "Ana")
+        self.sign_in()
+        self.assertNotIn("name", json.loads(self.step({"sc_action": "start"})["body"]))
+
+    def test_owner_is_told_when_someone_else_set_it_up(self):
+        self.sign_in()
+        self.assertIn("someone else opened this link before you", self.step()["body"])
+
     def test_missing_id_is_refused(self):
         self.step({"sc_action": "start"})
         self.assertEqual(self.step({"sc_action": "finish"})["statusCode"], 403)

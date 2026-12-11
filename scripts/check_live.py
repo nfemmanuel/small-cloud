@@ -74,8 +74,8 @@ try:
     check("gateway runs the comp app", status == 200 and "Team comp checker</h1>" in page)
     check("app form posts through the gateway", "Your comp" in get(comp, data=b"h=" + first_hero)[1])
     status, page = get(nosy)
-    check("hostile app can't reach the internet or read grants",
-          status == 200 and page.count("blocked (") == 2 and "GOT THROUGH" not in page)
+    check("hostile app can't reach the internet, look up a name, or read grants",
+          status == 200 and page.count("blocked (") == 3 and "GOT THROUGH" not in page)
     check("comp link is refused by nosy", get(nosy.split("?")[0] + "?" + comp.split("?")[1])[0] == 403)
     check("expired link is refused", get(short)[0] == 403)
     check("app with no permissions says it reads nothing", "reads nothing from outside" in get(comp)[1])
@@ -154,4 +154,43 @@ check("revoked repo-stats link is refused", get(stats)[0] == 403)
 check("revoked signup links are refused", all(get(url)[0] == 403 for url in signups.values()))
 for tool, url in links.items():
     check(f"revoked {tool} link is refused", get(url)[0] == 403)
+
+
+def allowed(role, action, resource, *context):
+    """Ask AWS's policy simulator whether the role may do this. context: (key, type, value) triples."""
+    out = sc_aws("iam", "simulate-principal-policy", "--policy-source-arn", f"{iam}:role/{role}",
+                 "--action-names", action, "--resource-arns", resource, *(
+                     ["--context-entries", *[f"ContextKeyName={k},ContextKeyValues={v},ContextKeyType={t}"
+                                             for k, t, v in context]] if context else []))
+    return out["EvaluationResults"][0]["EvalDecision"] == "allowed"
+
+
+sys.path.insert(0, "scripts")
+from sc import account_region, aws as sc_aws  # noqa: E402  ours
+
+here = account_region()  # arn:aws:lambda:<region>:<account>
+account = here.rsplit(":", 1)[1]
+iam = f"arn:aws:iam::{account}"
+grants = here.replace(":lambda:", ":dynamodb:") + ":table/small-cloud-grants"
+from_app = ("lambda:SourceFunctionArn", "string", f"{here}:function:small-cloud-app-nosy")
+gateway_log = here.replace(":lambda:", ":logs:") + ":log-group:/aws/lambda/small-cloud-gateway:log-stream:x"
+check("an app's keys can't write into the gateway's log", not allowed("small-cloud-app", "logs:PutLogEvents", gateway_log))
+check("an app's keys can't touch network interfaces",
+      not allowed("small-cloud-app", "ec2:DeleteNetworkInterface", "*", from_app)
+      and not allowed("small-cloud-app", "ec2:CreateNetworkInterface", "*", from_app))
+check("Lambda itself can still attach apps to their network",
+      allowed("small-cloud-app", "ec2:CreateNetworkInterface", "*"))
+check("an app's keys can't read grants, secrets or saved data, or run other apps", not any(
+    allowed("small-cloud-app", action, "*") for action in
+    ("dynamodb:GetItem", "dynamodb:Scan", "ssm:GetParameter", "lambda:InvokeFunction")))
+check("the gateway can't un-revoke or move a link",
+      not allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants,
+                  ("dynamodb:Attributes", "stringList", "token_hash,revoked"))
+      and not allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants, ("dynamodb:Attributes", "stringList", "tool")))
+check("the gateway can't write a change that names no fields",
+      not allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants))
+check("the gateway can still claim a link", allowed("small-cloud-gateway", "dynamodb:UpdateItem", grants,
+                                                    ("dynamodb:Attributes", "stringList", "token_hash,claimed")))
+check("the gateway can't add, delete or list links", not any(
+    allowed("small-cloud-gateway", action, grants) for action in ("dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Scan")))
 sys.exit(f"{len(failed)} check(s) failed" if failed else 0)

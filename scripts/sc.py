@@ -29,7 +29,11 @@ PROFILE, REGION, TABLE = "school", "us-west-1", "small-cloud-grants"
 DATA_TABLE, SAVE_BYTES = "small-cloud-data", 50_000  # what apps save, and the most one app can keep
 GATEWAY, GATEWAY_ROLE, APP_ROLE = "small-cloud-gateway", "small-cloud-gateway", "small-cloud-app"
 PASSKEY = "small-cloud-passkey"  # function and role: checks passkey signatures, may only write logs
-VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"  # apps had this before
+SEALED = "small-cloud-sealed"  # the private network apps run in
+# What Lambda needs to attach a function to a private network.
+ENI = ["ec2:CreateNetworkInterface", "ec2:DescribeNetworkInterfaces", "ec2:DescribeSubnets",
+       "ec2:DeleteNetworkInterface", "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses"]
 LOG_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 LOG_DAYS = 14  # how long the gateway's log is kept, so it doesn't cost more every month
 # What a key pasted into code looks like. [ ] stops this file from matching its own pattern.
@@ -50,15 +54,43 @@ def aws(*args, ok_fail=False):
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
 
 
-def role(name, managed_policy):
-    """Return the role's ARN, creating it if needed."""
+def role(name, managed_policy=None, inline=None):
+    """Return the role's ARN, creating it if needed. inline (a policy) is written on every call."""
     found = aws("iam", "get-role", "--role-name", name, ok_fail=True)
-    if not found:
+    created = not found
+    if created:
         found = aws("iam", "create-role", "--role-name", name,
                     "--assume-role-policy-document", "file://scripts/lambda-trust.json")
-        aws("iam", "attach-role-policy", "--role-name", name, "--policy-arn", managed_policy)
+        if managed_policy:
+            aws("iam", "attach-role-policy", "--role-name", name, "--policy-arn", managed_policy)
+    if inline:
+        aws("iam", "put-role-policy", "--role-name", name, "--policy-name", name, "--policy-document", json.dumps(inline))
+    if created:
         time.sleep(12)  # new roles take a few seconds before Lambda accepts them
     return found["Role"]["Arn"]
+
+
+def app_policy(account_region):
+    """What every app's role may do. account_region is "arn:aws:lambda:<region>:<account>".
+
+    An app can read its own AWS keys and print them on its page, and the keys work from anywhere.
+    So they are made worth nothing: logs only into apps' own log groups, and the network calls Lambda
+    makes to attach an app to its private network are refused when the app's own code makes them
+    (Lambda marks the keys it hands to function code with lambda:SourceFunctionArn).
+    """
+    logs = account_region.replace(":lambda:", ":logs:") + ":log-group:/aws/lambda/small-cloud-app-*"
+    return {"Version": "2012-10-17", "Statement": [
+        {"Effect": "Allow", "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+         "Resource": [logs, logs + ":*"]},
+        {"Effect": "Allow", "Action": ENI, "Resource": "*"},
+        {"Effect": "Deny", "Action": ENI, "Resource": "*", "Condition": {
+            "ArnLike": {"lambda:SourceFunctionArn": f"{account_region}:function:small-cloud-app-*"}}}]}
+
+
+def account_region():
+    """ "arn:aws:lambda:<region>:<account>", read from the grants table so nothing is typed in."""
+    table_arn = aws("dynamodb", "describe-table", "--table-name", TABLE)["Table"]["TableArn"]
+    return table_arn.split(":table/")[0].replace(":dynamodb:", ":lambda:")
 
 
 def package(name, *folders):
@@ -108,6 +140,8 @@ def up():
             {"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": table_arn},
             {"Effect": "Allow", "Action": "dynamodb:UpdateItem", "Resource": table_arn, "Condition": {
                 "ForAllValues:StringEquals": {"dynamodb:Attributes": writable},
+                # ForAllValues alone also passes a request that names no fields at all.
+                "Null": {"dynamodb:Attributes": "false"},
                 "StringEqualsIfExists": {"dynamodb:ReturnValues": ["NONE", "UPDATED_OLD", "UPDATED_NEW"]}}},
             {"Effect": "Allow", "Action": ["dynamodb:GetItem", "dynamodb:PutItem"], "Resource": data_table()},
             {"Effect": "Allow", "Action": "ssm:GetParameter",
@@ -131,19 +165,27 @@ def up():
 
 
 def sealed_network():
-    """A subnet with no way out, and a security group that allows no outgoing traffic at all."""
-    subnets = aws("ec2", "describe-subnets", "--filters", "Name=tag:Name,Values=small-cloud-locked")["Subnets"]
-    if not subnets:
-        raise SystemExit("No private network yet. Run: python scripts/lockdown.py probe")
-    groups = aws("ec2", "describe-security-groups", "--filters", "Name=group-name,Values=small-cloud-sealed")
-    if groups["SecurityGroups"]:
-        group = groups["SecurityGroups"][0]["GroupId"]
+    """A private network of its own for apps, with no way out at all: no internet, no AWS endpoints,
+    and its name lookups (DNS) turned off, because a looked-up name can itself carry data out.
+    Created on first use. None of it is billed."""
+    tagged = ["--filters", f"Name=tag:Name,Values={SEALED}"]
+    tag = lambda kind: ["--tag-specifications", f"ResourceType={kind},Tags=[{{Key=Name,Value={SEALED}}}]"]
+    vpcs = aws("ec2", "describe-vpcs", *tagged)["Vpcs"]
+    vpc = vpcs[0]["VpcId"] if vpcs else aws("ec2", "create-vpc", "--cidr-block", "10.30.0.0/16", *tag("vpc"))["Vpc"]["VpcId"]
+    aws("ec2", "modify-vpc-attribute", "--vpc-id", vpc, "--enable-dns-support", '{"Value":false}')  # every time
+    subnets = aws("ec2", "describe-subnets", *tagged)["Subnets"]
+    subnet = subnets[0]["SubnetId"] if subnets else aws(
+        "ec2", "create-subnet", "--vpc-id", vpc, "--cidr-block", "10.30.1.0/24", *tag("subnet"))["Subnet"]["SubnetId"]
+    groups = aws("ec2", "describe-security-groups", "--filters", f"Name=vpc-id,Values={vpc}",
+                 f"Name=group-name,Values={SEALED}")["SecurityGroups"]
+    if groups:
+        group = groups[0]["GroupId"]
     else:
-        group = aws("ec2", "create-security-group", "--group-name", "small-cloud-sealed",
-                    "--vpc-id", subnets[0]["VpcId"], "--description", "No outbound traffic")["GroupId"]
+        group = aws("ec2", "create-security-group", "--group-name", SEALED, "--vpc-id", vpc,
+                    "--description", "No outbound traffic", *tag("security-group"))["GroupId"]
         aws("ec2", "revoke-security-group-egress", "--group-id", group,
             "--ip-permissions", json.dumps([{"IpProtocol": "-1", "IpRanges": [{"CidrIp": "0.0.0.0/0"}]}]))
-    return f"SubnetIds={subnets[0]['SubnetId']},SecurityGroupIds={group}"
+    return f"SubnetIds={subnet},SecurityGroupIds={group}"
 
 
 def read_permissions(folder):
@@ -243,16 +285,25 @@ def deploy(target):
                          "permissions.json\nwith a \"secret\" name, deploy, then save the key with: "
                          "python scripts/sc.py secret <app> <name>")
     name = f"small-cloud-app-{app}"
-    # The app's role has no permissions beyond writing logs and joining the private network.
-    arn = role(APP_ROLE, VPC_POLICY)
+    # The app's role has no permissions beyond writing its logs; Lambda alone may use it to join the network.
+    here = account_region()
+    arn = role(APP_ROLE, inline=app_policy(here))
+    aws("iam", "detach-role-policy", "--role-name", APP_ROLE, "--policy-arn", VPC_POLICY, ok_fail=True)  # older apps
     # app.mjs means JavaScript, app.py means Python. Each has a small wrapper that calls handle().
     if os.path.exists(f"{folder}/app.mjs"):
         wrapper, language = "runtime-node", ["--runtime", "nodejs22.x", "--handler", "index.handler"]
     else:
         wrapper, language = "runtime", ["--runtime", "python3.13", "--handler", "runtime.lambda_handler"]
-    push(name, package(name, folder, wrapper), [
-        *language, "--role", arn, "--timeout", "5", "--memory-size", "256",
-        "--vpc-config", sealed_network()])
+    network = sealed_network()
+    if not push(name, package(name, folder, wrapper), [
+            *language, "--role", arn, "--timeout", "5", "--memory-size", "256", "--vpc-config", network]):
+        now = aws("lambda", "get-function-configuration", "--function-name", name)["VpcConfig"]
+        if f"SubnetIds={','.join(now['SubnetIds'])},SecurityGroupIds={','.join(now['SecurityGroupIds'])}" != network:
+            aws("lambda", "update-function-configuration", "--function-name", name, "--vpc-config", network)
+            aws("lambda", "wait", "function-updated-v2", "--function-name", name)
+    logs = f"/aws/lambda/{name}"  # kept 14 days, like the gateway's
+    aws("logs", "create-log-group", "--log-group-name", logs, ok_fail=True)
+    aws("logs", "put-retention-policy", "--log-group-name", logs, "--retention-in-days", str(LOG_DAYS))
     # Written on every deploy, so removing permissions.json takes the permissions away.
     aws("dynamodb", "put-item", "--table-name", TABLE, "--item", json.dumps({
         "token_hash": {"S": f"manifest#{app}"},
@@ -314,6 +365,13 @@ def restore(app, path):
 def publish(folder, person):
     """Deploy a folder and make one locked, one-week link for one person."""
     started = time.time()
+    app = os.path.basename(os.path.normpath(folder)).lower()
+    # A folder someone sent you, named like one of your apps, would otherwise take over that app's links,
+    # saved data and secrets.
+    if aws("lambda", "get-function", "--function-name", f"small-cloud-app-{app}", ok_fail=True):
+        raise SystemExit(f"Not published: an app called '{app}' already exists, and publish only makes new ones.\n"
+                         f"To update it: python scripts/sc.py deploy {folder}\n"
+                         f"To give someone else a link: python scripts/share.py add {app} \"<name>\" --claim --days 7")
     app = deploy(folder)
     subprocess.run([sys.executable, "scripts/share.py", "add", app, person, "--claim", "--days", "7"], check=True)
     print(f"took {time.time() - started:.0f} seconds")
@@ -324,7 +382,15 @@ def visits(hours=24):
     since = str(int((time.time() - hours * 3600) * 1000))
     events = aws("logs", "filter-log-events", "--log-group-name", f"/aws/lambda/{GATEWAY}",
                  "--start-time", since, "--filter-pattern", "sc_access")["events"]
-    return [json.loads(e["message"]) for e in events]
+    found = []
+    for e in events:  # other lines can mention sc_access too (an error message, say): skip those
+        try:
+            line = json.loads(e["message"])
+        except ValueError:
+            continue
+        if isinstance(line, dict) and {"sc_access", "app", "viewer", "at"} <= set(line):
+            found.append(line)
+    return found
 
 
 def log():

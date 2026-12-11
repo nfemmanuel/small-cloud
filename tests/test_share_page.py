@@ -124,7 +124,7 @@ class SharePage(unittest.TestCase):
         self.assertEqual(("claim" in ben, "need_passkey" in ben, "expires" in ben), (True, False, False))
         self.assertEqual(("claim" in cy, "need_passkey" in cy, "expires" in cy), (False, False, True))
         page = self.get()[1]
-        self.assertIn("<td>locked to device</td><td>never</td>", page)
+        self.assertIn("<td>locked to device, not opened yet</td><td>never</td>", page)
         self.assertIn("<td>plain</td>", page)
 
     def test_remove(self):
@@ -155,6 +155,30 @@ class SharePage(unittest.TestCase):
         self.assertNotIn("Ben", comp)
         self.assertIn("<td>someone without access</td><td>refused</td>", split)
         self.assertNotIn("Ana", split)
+
+    def test_shows_whether_each_link_has_been_set_up(self):
+        # A passkey set up that its person says they never opened was opened by someone else first.
+        self.add("Ana"), self.add("Ben", how="device")
+        for grant in GRANTS.values():
+            grant["pk_public" if "need_passkey" in grant else "claimed"] = {"S": "x"}
+        self.add("Cy"), self.add("Di", how="device")
+        page = self.get()[1]
+        for name, how in (("Ana", "passkey, set up"), ("Ben", "locked to device, opened"),
+                          ("Cy", "passkey, not set up yet"), ("Di", "locked to device, not opened yet")):
+            self.assertIn(f"<td>{name}</td><td>{how}</td>", page)
+
+    def test_visit_list_skips_log_lines_it_cannot_read(self):
+        VISITS.append({"sc_access": "opened", "app": "comp", "viewer": "Ana", "at": 1})
+        real = fake_aws
+        def aws(*args, **kw):
+            out = real(*args, **kw)
+            if args[:2] == ("logs", "filter-log-events"):
+                out["events"] += [{"message": "[ERROR] KeyError: 'sc_access'"}, {"message": '"sc_access"'}]
+            return out
+        sc.aws = aws
+        status, page, _ = self.get()
+        self.assertEqual(status, 200)
+        self.assertIn("<td>Ana</td><td>opened</td>", page)
 
     def test_names_are_escaped(self):
         nasty = "<img src=x onerror=a()>'\""

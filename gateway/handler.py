@@ -42,7 +42,10 @@ STYLE_HASH = base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode()
 # forms only post back here.
 APP_HEADERS = {**HEADERS, "Content-Security-Policy":
                f"default-src 'none'; style-src 'sha256-{STYLE_HASH}'; form-action 'self'; base-uri 'none'; "
-               "frame-ancestors 'none'; sandbox allow-forms allow-same-origin"}
+               "frame-ancestors 'none'; sandbox allow-forms allow-same-origin",
+               # The browser may otherwise look up site names it sees in the page on its own, and a
+               # looked-up name can carry data out. nosniff: the page is only ever read as HTML.
+               "X-DNS-Prefetch-Control": "off", "X-Content-Type-Options": "nosniff"}
 PAGE = "<!doctype html><meta name=viewport content='width=device-width'><title>{title}</title><style>{style}</style><body>"
 
 
@@ -122,9 +125,11 @@ def viewer_line(reads, saves):
 
 
 def contain(page):
-    """Turn off the few bits of plain HTML that can draw on top of earlier content without any CSS."""
-    page = re.sub(r"<(?=/?(?:svg|math)\b)", "&lt;", page, flags=re.I)
-    return re.sub(r"popover|commandfor", "blocked", page, flags=re.I)
+    """Turn off the few bits of plain HTML that can draw on top of earlier content without any CSS (svg,
+    math, popover), act by themselves without a click (<meta> refresh, <link> prefetch), or copy the
+    gateway's own line (its id)."""
+    page = re.sub(r"<(?=/?(?:svg|math|meta|link)\b)", "&lt;", page, flags=re.I)
+    return re.sub(r"popover|commandfor|sc-reads", "blocked", page, flags=re.I)
 
 
 def record(app, viewer, result):

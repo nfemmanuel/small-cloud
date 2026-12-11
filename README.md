@@ -56,7 +56,11 @@ python scripts/sc.py log                                  # who opened what
 python scripts/sc.py publish examples/hello "Ana"         # any folder to a link, in one command
 ```
 
-How a visit works: the gateway checks the link, then runs the app and returns its HTML. The app has no public address, no internet, no permission to read the grants table, never sees the token, and its page can't run scripts. `apps/nosy` tries to break this and reports "blocked".
+How a visit works: the gateway checks the link, then runs the app and returns its HTML. The app has no public address, no internet, no name lookups (its private network has DNS turned off, since a looked-up name can carry data out), no permission to read the grants table, never sees the token, and its page can't run scripts, load anything, refresh itself to another site or prefetch one. Its AWS keys are worth nothing outside it: they can write only apps' own logs, and the network calls Lambda makes for it are refused when the app's code makes them. `apps/nosy` tries to break this and reports "blocked"; `scripts/check_live.py` also asks AWS's policy simulator what the app and gateway roles may do.
+
+`publish` only makes new apps: a folder named like an app that already exists is refused, so it can't take over that app's links, saved data and secrets. Use `deploy` to update your own app.
+
+General limits: an app's page can still show links to other sites and anything the viewer types or clicks on can leave with them; an app sees everything its viewers save. Treat an app you didn't write like any program you run for other people.
 
 ## Data gate: outside data without internet or secrets
 
@@ -122,7 +126,7 @@ The app stays sealed: it has no database access. The gateway reads and writes fo
 python scripts/sc.py share
 ```
 
-Opens a page on your own computer. Pick an app, see who has access (how each link is protected, when it expires, which ones were revoked), add a person by name, remove them with one button, and see recent visits. A new person gets a passkey link that lasts 7 days unless you change it. Their link is shown once, with a Copy button; only its hash is stored.
+Opens a page on your own computer. Pick an app, see who has access (how each link is protected and whether its first visit has happened, when it expires, which ones were revoked), add a person by name, remove them with one button, and see recent visits. A new person gets a passkey link that lasts 7 days unless you change it. Their link is shown once, with a Copy button; only its hash is stored.
 
 The page uses your AWS credentials, so it adds nothing to the cloud: it listens only on 127.0.0.1, every page and button needs a random key made at start, and requests addressed to any other host name are refused.
 
@@ -135,7 +139,7 @@ python scripts/share.py add comp "Ana" --passkey --days 7
 node --test tests/passkey.test.mjs
 ```
 
-The first visit asks Ana to create a passkey (fingerprint, face or device PIN). After that the link only opens with that passkey, so a copied link is useless. A sign-in lasts 12 hours. Only one passkey can ever take a link; if Ana loses it, revoke and send a new link. Whoever opens the link first gets to register, so this does not protect a link stolen before Ana uses it.
+The first visit asks Ana to create a passkey (fingerprint, face or device PIN). After that the link only opens with that passkey, so a copied link is useless. A sign-in lasts 12 hours. Only one passkey can ever take a link; if Ana loses it, revoke and send a new link. Whoever opens the link first gets to register, so this does not protect a link stolen before Ana uses it. To spot that, the share box says whether each passkey link has been set up, and the sign-in page tells Ana to ask for a new link if she never set one up.
 
 Only apps behind the gateway support this. The signature check is its own function (`passkey/verify.mjs`) with no public address and no permission beyond writing logs; the gateway keeps the state (`shared/passkey.py`).
 
