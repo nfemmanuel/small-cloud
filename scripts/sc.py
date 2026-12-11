@@ -5,6 +5,7 @@ Usage (from repo root):
   python scripts/sc.py deploy comp     deploy apps/comp as a sealed app
   python scripts/sc.py publish examples/hello "Ana"    deploy a folder and get Ana's link
   python scripts/sc.py log             who opened what in the last 24 hours
+  python scripts/sc.py share           a web page on this computer: who has access, add or remove people
   python scripts/sc.py secret <app> <name>             save a secret (typed or piped in) for a declared read
   python scripts/sc.py backup <app>                    copy what the app saved into backups/
   python scripts/sc.py restore <app> <file>            put a backup back
@@ -318,15 +319,20 @@ def publish(folder, person):
     print(f"took {time.time() - started:.0f} seconds")
 
 
-def log():
-    since = str(int((time.time() - 86400) * 1000))
+def visits(hours=24):
+    """Visits from the gateway's log, oldest first."""
+    since = str(int((time.time() - hours * 3600) * 1000))
     events = aws("logs", "filter-log-events", "--log-group-name", f"/aws/lambda/{GATEWAY}",
                  "--start-time", since, "--filter-pattern", "sc_access")["events"]
-    for e in events:
-        line = json.loads(e["message"])
+    return [json.loads(e["message"]) for e in events]
+
+
+def log():
+    found = visits()
+    for line in found:
         when = time.strftime("%b %d %H:%M", time.localtime(line["at"]))
         print(f"{when}  {line['app']:10} {line['viewer'] or '-':20} {line['sc_access']}")
-    print(f"{len(events)} visit(s)")
+    print(f"{len(found)} visit(s)")
 
 
 if __name__ == "__main__":
@@ -345,5 +351,8 @@ if __name__ == "__main__":
         restore(sys.argv[2], sys.argv[3])
     elif command == "log":
         log()
+    elif command == "share":
+        import share_page  # ours: scripts/share_page.py
+        share_page.main()
     else:
         raise SystemExit(__doc__)

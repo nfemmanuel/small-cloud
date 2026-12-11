@@ -116,6 +116,18 @@ The app stays sealed: it has no database access. The gateway reads and writes fo
 - The gateway's line on the page says the app saves things that other people with access can see.
 - Everything saved is shared by all of the app's viewers. There is no per-person private storage, and backups are made by hand.
 
+## The share box
+
+```
+python scripts/sc.py share
+```
+
+Opens a page on your own computer. Pick an app, see who has access (how each link is protected, when it expires, which ones were revoked), add a person by name, remove them with one button, and see recent visits. A new person gets a passkey link that lasts 7 days unless you change it. Their link is shown once, with a Copy button; only its hash is stored.
+
+The page uses your AWS credentials, so it adds nothing to the cloud: it listens only on 127.0.0.1, every page and button needs a random key made at start, and requests addressed to any other host name are refused.
+
+Limits: only apps behind the gateway are listed, only the person with the AWS credentials can share, and sending the link is still up to you.
+
 ## Passkey links
 
 ```
