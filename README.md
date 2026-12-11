@@ -58,3 +58,16 @@ python scripts/sc.py publish examples/hello "Ana"         # any folder to a link
 
 How a visit works: the gateway checks the link, then runs the app and returns its HTML. The app has no public address, no internet, no permission to read the grants table, never sees the token, and its page can't run scripts. `apps/nosy` tries to break this and reports "blocked".
 
+## Passkey links
+
+```
+python scripts/share.py add comp "Ana" --passkey --days 7
+node --test tests/passkey.test.mjs
+```
+
+The first visit asks Ana to create a passkey (fingerprint, face or device PIN). After that the link only opens with that passkey, so a copied link is useless. A sign-in lasts 12 hours. Only one passkey can ever take a link; if Ana loses it, revoke and send a new link. Whoever opens the link first gets to register, so this does not protect a link stolen before Ana uses it.
+
+Only apps behind the gateway support this. The signature check is its own function (`passkey/verify.mjs`) with no public address and no permission beyond writing logs; the gateway keeps the state (`shared/passkey.py`).
+
+Tested with a software authenticator (offline tests and `scripts/check_live.py` against AWS), not yet with a real phone or browser prompt.
+

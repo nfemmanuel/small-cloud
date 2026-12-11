@@ -28,7 +28,7 @@ class FakeTable:
             raise AlreadyClaimed
         item["claimed"] = ExpressionAttributeValues[":c"]
 
-    def get_item(self, Key):
+    def get_item(self, Key, **_):
         item = GRANTS.get(Key["token_hash"])
         return {"Item": item} if item else {}
 

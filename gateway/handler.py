@@ -12,6 +12,7 @@ from urllib.parse import parse_qs
 
 import boto3  # package-provided: AWS SDK, already installed in the Lambda runtime
 from gate import HEADERS, claim_step, find_grant  # ours: shared/gate.py
+from passkey import passkey_step  # ours: shared/passkey.py
 
 TABLE = boto3.resource("dynamodb").Table(os.environ["GRANTS_TABLE"])
 LAMBDA = boto3.client("lambda")
@@ -33,6 +34,12 @@ def record(app, viewer, result):
     print(json.dumps({"sc_access": result, "app": app, "viewer": viewer, "at": int(time.time())}))
 
 
+def verify_passkey(data):
+    """Ask the passkey function (passkey/verify.mjs) whether the browser's reply is genuine."""
+    reply = LAMBDA.invoke(FunctionName="small-cloud-passkey", Payload=json.dumps(data))
+    return json.loads(reply["Payload"].read())
+
+
 def lambda_handler(event, context):
     app = event.get("rawPath", "/").strip("/")
     token = (event.get("queryStringParameters") or {}).get("t", "")
@@ -45,15 +52,23 @@ def lambda_handler(event, context):
         record(app, grant["name"], "claim" if waiting["statusCode"] != 403 else "other-device")
         return waiting
 
-    form = {}
-    if event.get("requestContext", {}).get("http", {}).get("method") == "POST":
-        body = event.get("body") or ""
-        if event.get("isBase64Encoded"):
-            body = base64.b64decode(body).decode()
-        form = parse_qs(body)
-    reply = LAMBDA.invoke(FunctionName=f"small-cloud-app-{app}",
-                          Payload=json.dumps({"viewer": grant["name"], "form": form}))
-    out = json.loads(reply["Payload"].read())
+    body = event.get("body") or ""
+    if event.get("isBase64Encoded"):
+        body = base64.b64decode(body).decode(errors="replace")
+    waiting = passkey_step(TABLE, grant, event, body, verify_passkey)
+    if waiting:
+        record(app, grant["name"], "passkey" if waiting["statusCode"] == 200 else "passkey-refused")
+        return waiting
+
+    posted = event.get("requestContext", {}).get("http", {}).get("method") == "POST"
+    form = parse_qs(body) if posted else {}
+    try:
+        reply = LAMBDA.invoke(FunctionName=f"small-cloud-app-{app}",
+                              Payload=json.dumps({"viewer": grant["name"], "form": form}))
+        out = json.loads(reply["Payload"].read())
+    except Exception as e:  # the app is missing, too busy, or sent back something unreadable
+        print(f"app {app} could not be run: {type(e).__name__}")
+        reply, out = {}, None
     if reply.get("FunctionError") or not isinstance(out, dict) or not isinstance(out.get("html"), str):
         record(app, grant["name"], "app-error")
         return say(502, "This tool hit an error", "Tell the person who shared it with you.")

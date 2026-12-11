@@ -5,6 +5,7 @@ Expects rivals and probe to be locked down. Exits with an error if any check fai
 """
 import http.cookiejar
 import json
+import os
 import subprocess
 import sys
 import time
@@ -67,6 +68,15 @@ try:
     check("expired link is refused", get(short)[0] == 403)
     split = share("add", "split", name).split("link: ")[1]
     check("JavaScript app runs behind the gateway", "$3.34" in get(split, data=b"total=10&names=a,b,c")[1])
+    keyed = share("add", "comp", name + "-passkey", "--passkey").split("link: ")[1]
+    # A Node script plays the browser and the passkey. The link goes in by environment, never printed.
+    walk = subprocess.run(["node", "scripts/check_passkey.mjs"], env={**os.environ, "LINK": keyed},
+                          capture_output=True, text=True, timeout=180)
+    if walk.returncode:
+        print(walk.stderr.replace(keyed.split("t=")[1], "<token>"))
+    check("passkey walk-through ran to the end", walk.returncode == 0)
+    for label, ok in json.loads(walk.stdout or "[]"):
+        check(label, ok)
 finally:
     for tool in links:
         share("revoke", tool, name)
@@ -75,6 +85,7 @@ finally:
     share("revoke", "nosy", name)
     share("revoke", "split", name)
     share("revoke", "comp", name + "-short")
+    share("revoke", "comp", name + "-passkey")
 for tool, url in links.items():
     check(f"revoked {tool} link is refused", get(url)[0] == 403)
 sys.exit(f"{len(failed)} check(s) failed" if failed else 0)

@@ -18,6 +18,7 @@ import time
 
 PROFILE, REGION, TABLE = "school", "us-west-1", "small-cloud-grants"
 GATEWAY, GATEWAY_ROLE, APP_ROLE = "small-cloud-gateway", "small-cloud-gateway", "small-cloud-app"
+PASSKEY = "small-cloud-passkey"  # function and role: checks passkey signatures, may only write logs
 VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 LOG_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 
@@ -62,16 +63,24 @@ def push(name, zip_path, create_args):
 def up():
     table_arn = aws("dynamodb", "describe-table", "--table-name", TABLE)["Table"]["TableArn"]
     account_region = table_arn.split(":table/")[0].replace(":dynamodb:", ":lambda:")
+    # No public address: only the gateway can run it.
+    push(PASSKEY, package(PASSKEY, "passkey"), [
+        "--runtime", "nodejs22.x", "--handler", "verify.handler", "--role", role(PASSKEY, LOG_POLICY),
+        "--timeout", "5", "--memory-size", "256"])
     arn = role(GATEWAY_ROLE, LOG_POLICY)
-    # The gateway may read grants, write only the "claimed" field, and run apps. Nothing else.
+    # The gateway may read grants, write only the claim and passkey fields, and run apps and the
+    # passkey check. Nothing else.
+    writable = ["token_hash", "claimed", "pk_challenge", "pk_challenge_until", "pk_session",
+                "pk_session_until", "pk_public", "pk_credential"]
     aws("iam", "put-role-policy", "--role-name", GATEWAY_ROLE, "--policy-name", "gateway",
         "--policy-document", json.dumps({"Version": "2012-10-17", "Statement": [
             {"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": table_arn},
             {"Effect": "Allow", "Action": "dynamodb:UpdateItem", "Resource": table_arn, "Condition": {
-                "ForAllValues:StringEquals": {"dynamodb:Attributes": ["token_hash", "claimed"]},
+                "ForAllValues:StringEquals": {"dynamodb:Attributes": writable},
                 "StringEqualsIfExists": {"dynamodb:ReturnValues": ["NONE", "UPDATED_OLD", "UPDATED_NEW"]}}},
             {"Effect": "Allow", "Action": "lambda:InvokeFunction",
-             "Resource": f"{account_region}:function:small-cloud-app-*"}]}))
+             "Resource": [f"{account_region}:function:small-cloud-app-*",
+                          f"{account_region}:function:{PASSKEY}"]}]}))
     created = push(GATEWAY, package(GATEWAY, "gateway", "shared"), [
         "--runtime", "python3.13", "--handler", "handler.lambda_handler", "--role", arn, "--timeout", "15", "--memory-size", "256",
         "--environment", json.dumps({"Variables": {"GRANTS_TABLE": TABLE}})])

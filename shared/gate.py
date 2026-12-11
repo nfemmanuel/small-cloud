@@ -13,7 +13,9 @@ def find_grant(table, token, tool=None):
     """Return the grant for this link, or None if it's unknown, revoked, expired, or for another tool."""
     # The gateway says which app it wants. A standalone tool is named by its function: small-cloud-<tool>.
     tool = tool or os.environ["AWS_LAMBDA_FUNCTION_NAME"].removeprefix("small-cloud-")
-    grant = table.get_item(Key={"token_hash": hashlib.sha256(token.encode()).hexdigest()}).get("Item")
+    # ConsistentRead: always see the latest write, so a revoke or a just-made passkey counts at once.
+    grant = table.get_item(Key={"token_hash": hashlib.sha256(token.encode()).hexdigest()},
+                           ConsistentRead=True).get("Item")
     if not grant or grant.get("revoked") or grant.get("tool") != tool:
         return None
     if "expires" in grant and time.time() > int(grant["expires"]):

@@ -1,0 +1,42 @@
+// Walks through a real --passkey link with a software passkey. check_live.py runs this.
+// Reads the link from the LINK environment variable and prints [[label, passed], ...].
+import { authenticator } from "../tests/authenticator.mjs";
+
+const link = process.env.LINK;
+const { origin, hostname: rpId } = new URL(link);
+const results = [];
+const check = (label, ok) => results.push([label, Boolean(ok)]);
+const opened = (page) => page.includes("Team comp checker</h1>");
+
+async function visit(cookie) {
+  const r = await fetch(link, { headers: cookie ? { cookie } : {} });
+  return r.text();
+}
+
+async function post(message) {
+  const r = await fetch(link, { method: "POST", body: JSON.stringify(message) });
+  return { status: r.status, data: await r.json(), cookie: r.headers.getSetCookie()[0]?.split(";")[0] };
+}
+
+// Ask for a challenge, then answer it as `who`, claiming the passkey id `id`.
+async function answer(who, kind, id = who.id) {
+  const { data } = await post({ sc_action: "start" });
+  return post({ sc_action: "finish", id, response: who.reply(kind, { challenge: data.challenge, origin, rpId }) });
+}
+
+const owner = authenticator(), stranger = authenticator();
+
+const first = await visit();
+check("passkey link asks to set one up", first.includes("Set up a passkey") && !opened(first));
+const made = await answer(owner, "register");
+check("first visit registers a passkey", made.status === 200 && made.cookie);
+check("app opens with the session cookie", opened(await visit(made.cookie)));
+const bare = await visit();
+check("the link alone no longer opens the app", bare.includes("Use the passkey") && !opened(bare));
+check("a second passkey is refused", (await answer(stranger, "register")).status === 403);
+const forged = await answer(stranger, "login", owner.id);
+check("a forged signature is refused", forged.status === 403 && !forged.cookie);
+const again = await answer(owner, "login");
+check("the owner can sign in again", again.status === 200 && opened(await visit(again.cookie)));
+
+console.log(JSON.stringify(results));

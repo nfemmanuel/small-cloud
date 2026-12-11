@@ -4,6 +4,7 @@ Usage (from repo root):
   python scripts/share.py add rivals "Ana"      prints Ana's personal link
   python scripts/share.py add rivals "Ana" --claim   link locks to the first device that opens it
   python scripts/share.py add comp "Ana" --days 7     link stops working after 7 days
+  python scripts/share.py add comp "Ana" --passkey    first visit creates a passkey; later visits need it
   python scripts/share.py revoke rivals "Ana"   Ana's link stops working at once
   python scripts/share.py list rivals
 Only a hash of each link's token is stored, so the table never holds a working link.
@@ -42,13 +43,16 @@ cmd, tool = sys.argv[1], sys.argv[2]
 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 if cmd == "add":
     name, token = sys.argv[3], secrets.token_urlsafe(24)
+    is_app = subprocess.run(["aws", "lambda", "get-function", "--function-name", f"small-cloud-app-{tool}",
+                             "--profile", PROFILE], capture_output=True).returncode == 0
+    if "--passkey" in sys.argv and not is_app:  # standalone tools would silently ignore it
+        raise SystemExit(f"--passkey only works for apps behind the gateway, and '{tool}' isn't one.")
     aws("dynamodb", "put-item", "--table-name", TABLE, "--item", json.dumps({
         "token_hash": {"S": hashlib.sha256(token.encode()).hexdigest()},
         "tool": {"S": tool}, "name": {"S": name}, "created": {"S": now},
         **({"claim": {"BOOL": True}} if "--claim" in sys.argv else {}),
+        **({"need_passkey": {"BOOL": True}} if "--passkey" in sys.argv else {}),
         **expiry()}))
-    is_app = subprocess.run(["aws", "lambda", "get-function", "--function-name", f"small-cloud-app-{tool}",
-                             "--profile", PROFILE], capture_output=True).returncode == 0
     if is_app:  # apps live behind the gateway, at <gateway>/<app>
         url = aws("lambda", "get-function-url-config", "--function-name", "small-cloud-gateway")["FunctionUrl"] + tool
     else:

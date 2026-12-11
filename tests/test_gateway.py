@@ -85,6 +85,15 @@ class Gateway(unittest.TestCase):
         self.assertEqual(out["statusCode"], 502)
         self.assertNotIn("secret detail", out["body"])
 
+    def test_missing_app_shows_the_same_plain_error(self):
+        del REPLY["body"]  # makes the fake invoke raise
+        self.assertEqual(visit()["statusCode"], 502)
+
+    def test_passkey_link_does_not_run_the_app_without_a_passkey(self):
+        base.grant("tok", "comp", need_passkey=True)
+        self.assertIn("Continue with passkey", visit()["body"])
+        self.assertEqual(SENT, [])
+
     def test_log_names_the_viewer_without_the_token(self):
         base.grant("s3cret-token", "comp")
         log = visit(token="s3cret-token")["log"]
