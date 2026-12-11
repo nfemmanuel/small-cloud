@@ -66,7 +66,7 @@ class Gateway(unittest.TestCase):
     def test_runs_the_app_for_a_valid_link(self):
         out = visit()
         self.assertEqual(out["statusCode"], 200)
-        self.assertEqual(SENT, [("small-cloud-app-comp", {"viewer": "Ana", "form": {}, "data": {}})])
+        self.assertEqual(SENT, [("small-cloud-app-comp", {"viewer": "Ana", "form": {}, "data": {}, "saved": {}})])
 
     def test_app_never_sees_the_token(self):
         visit(method="POST", body="h=a&h=b")

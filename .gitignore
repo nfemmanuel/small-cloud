@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 *.zip
 .aws-sam/
+backups/

@@ -43,7 +43,7 @@ Known gaps (standalone tools): DNS lookups still resolve from a locked tool; a v
 A builder writes one function and the platform does the rest. No AWS code, no access checks.
 
 ```python
-def handle(request):          # {"viewer": "Ana", "form": {...}, "data": {...}}
+def handle(request):          # {"viewer": "Ana", "form": {...}, "data": {...}, "saved": {...}}
     return f"<h1>Hi {request['viewer']}</h1>"      # escape anything a person typed
 ```
 
@@ -84,6 +84,37 @@ Limits: the "why" is the builder's own words; only the site name is enforced. Se
 Each link gets 60 requests a minute at the gateway; past that it shows a "Too many requests" page and nothing runs. The gateway's log is kept 14 days.
 
 `deploy` and `publish` refuse a folder that seems to hold a secret (AWS or GitHub keys, private keys, `sk-` style keys, `.env` files) and name the file and line. It matches known shapes only, so it can miss one.
+
+## Saved data: apps that remember
+
+An app that needs to remember things says so in `permissions.json`:
+
+```json
+{"saves": true}
+```
+
+It gets `request["saved"]` (a JSON object, `{}` at first) and can return a new one with its page. `apps/signup` is a "who's coming Friday?" list:
+
+```python
+def handle(request):
+    names = request["saved"].get("names", [])
+    ...
+    return {"html": page, "saved": {"names": names}}    # a plain HTML string still works too
+```
+
+```
+python scripts/sc.py up                      # also creates the small-cloud-data table
+python scripts/sc.py deploy signup
+python scripts/sc.py backup signup           # writes backups/signup-<time>.json
+python scripts/sc.py restore signup backups/<file>.json
+```
+
+The app stays sealed: it has no database access. The gateway reads and writes for it, one item per app in the `small-cloud-data` table (on-demand), 50 KB at most.
+
+- Only a POST (a button press) can save. Opening a link never changes anything.
+- Each save has a version number. If two people save at once, one gets "Someone else just saved" and nothing is overwritten silently.
+- The gateway's line on the page says the app saves things that other people with access can see.
+- Everything saved is shared by all of the app's viewers. There is no per-person private storage, and backups are made by hand.
 
 ## Passkey links
 

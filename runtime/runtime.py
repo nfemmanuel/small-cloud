@@ -3,4 +3,5 @@ import app  # the builder's file
 
 
 def lambda_handler(event, context):
-    return {"html": app.handle(event)}
+    out = app.handle(event)  # an HTML string, or {"html": ..., "saved": {...}}
+    return out if isinstance(out, dict) else {"html": out}

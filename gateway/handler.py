@@ -3,6 +3,9 @@
 Address: <gateway URL>/<app>?t=<token>. The app is a separate function with no public address.
 It is told who is looking and what they typed. It never sees the token, so it can't leak it.
 
+Saved data: an app has nowhere to write. If its permissions.json says it saves, the gateway passes
+it what was saved before and, after a POST, stores what it hands back.
+
 The data gate: an app has no internet. If its permissions.json declares URLs, the gateway reads them
 itself and hands the app only the text that came back. Secrets stay in the gateway.
 """
@@ -21,9 +24,11 @@ from gate import HEADERS, claim_step, find_grant  # ours: shared/gate.py
 from passkey import passkey_step  # ours: shared/passkey.py
 
 TABLE = boto3.resource("dynamodb").Table(os.environ["GRANTS_TABLE"])
+DATA = boto3.resource("dynamodb").Table("small-cloud-data")  # one item per app that saves things
 LAMBDA = boto3.client("lambda")
 SSM = boto3.client("ssm")  # where secrets are kept, encrypted
 READ_SECONDS, READ_BYTES = 3, 100_000
+SAVE_BYTES = 50_000  # the most one app can keep, as JSON text
 PER_MINUTE = 60  # requests one link may make in a clock minute
 
 # The only styling on any page. Apps can't add their own, so they can't hide or cover the line
@@ -87,12 +92,33 @@ def fetch(app, read):
         return None
 
 
-def reads_line(reads):
+def load_saved(app):
+    """(what the app saved, as JSON text, and its version number). ("{}", 0) before the first save."""
+    item = DATA.get_item(Key={"app": app}, ConsistentRead=True).get("Item")
+    return (item["saved"], item["ver"]) if item else ("{}", 0)
+
+
+def store(app, text, version):
+    """Save, but only if nobody else has saved since this version was read. False if somebody has."""
+    unchanged = ({"ConditionExpression": "ver = :old", "ExpressionAttributeValues": {":old": version}}
+                 if version else {"ConditionExpression": "attribute_not_exists(ver)"})
+    try:
+        DATA.put_item(Item={"app": app, "saved": text, "ver": version + 1}, **unchanged)
+        return True
+    except DATA.meta.client.exceptions.ConditionalCheckFailedException:
+        return False
+
+
+def viewer_line(reads, saves):
     """What the viewer is told, on every app page, in the gateway's words."""
     if not reads:
-        return "<p id=sc-reads>small-cloud: this app reads nothing from outside.</p>"
-    items = "; ".join(f"<b>{html.escape(urlsplit(r['url']).hostname)}</b> ({html.escape(r['why'])})" for r in reads)
-    return f"<p id=sc-reads>small-cloud: this app reads from {items}. It has no other way out.</p>"
+        line = "this app reads nothing from outside."
+    else:
+        items = "; ".join(f"<b>{html.escape(urlsplit(r['url']).hostname)}</b> ({html.escape(r['why'])})" for r in reads)
+        line = f"this app reads from {items}. It has no other way out."
+    if saves:
+        line += " <b>It saves things that other people with access to it can see.</b>"
+    return f"<p id=sc-reads>small-cloud: {line}</p>"
 
 
 def contain(page):
@@ -160,19 +186,32 @@ def lambda_handler(event, context):
     posted = event.get("requestContext", {}).get("http", {}).get("method") == "POST"
     form = parse_qs(body) if posted else {}
     # Only reached after every access check, so a refused visit causes no outside request.
-    reads = TABLE.get_item(Key={"token_hash": f"manifest#{app}"}, ConsistentRead=True).get("Item", {}).get("reads", [])
+    manifest = TABLE.get_item(Key={"token_hash": f"manifest#{app}"}, ConsistentRead=True).get("Item", {})
+    reads, saves = manifest.get("reads", []), manifest.get("saves", False)
     data = {r["name"]: fetch(app, r) for r in reads}
+    saved, version = load_saved(app) if saves else ("{}", 0)
     try:
-        reply = LAMBDA.invoke(FunctionName=f"small-cloud-app-{app}",
-                              Payload=json.dumps({"viewer": grant["name"], "form": form, "data": data}))
+        reply = LAMBDA.invoke(FunctionName=f"small-cloud-app-{app}", Payload=json.dumps(
+            {"viewer": grant["name"], "form": form, "data": data, "saved": json.loads(saved)}))
         out = json.loads(reply["Payload"].read())
     except Exception as e:  # the app is missing, too busy, or sent back something unreadable
         print(f"app {app} could not be run: {type(e).__name__}")
         reply, out = {}, None
-    if reply.get("FunctionError") or not isinstance(out, dict) or not isinstance(out.get("html"), str):
+    if (reply.get("FunctionError") or not isinstance(out, dict) or not isinstance(out.get("html"), str)
+            or not isinstance(out.get("saved"), (dict, type(None)))):
         record(app, grant["name"], "app-error")
         return say(502, "This tool hit an error", "Tell the person who shared it with you.")
+    # Only a POST can change what is saved, so just opening a link never does.
+    if saves and posted and out.get("saved") is not None:
+        new = json.dumps(out["saved"])
+        if len(new) > SAVE_BYTES:
+            record(app, grant["name"], "save-too-big")
+            return say(413, "This tool is full", "Nothing was saved. Tell the person who shared it with you.")
+        if new != saved and not store(app, new, version):
+            record(app, grant["name"], "save-clash")
+            return say(409, "Someone else just saved",
+                       "Yours was not saved. <a href=''>Reload the page</a> and try again.")
     record(app, grant["name"], "opened")
-    # Only the app's HTML is used. It can't set headers or cookies.
+    # Only the app's HTML and saved data are used. It can't set headers or cookies.
     return {"statusCode": 200, "headers": APP_HEADERS,
-            "body": PAGE.format(title=app, style=STYLE) + reads_line(reads) + contain(out["html"])}
+            "body": PAGE.format(title=app, style=STYLE) + viewer_line(reads, saves) + contain(out["html"])}

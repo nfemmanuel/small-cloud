@@ -11,6 +11,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 
 def share(*args):
@@ -37,8 +38,19 @@ def check(label, ok):
         failed.append(label)
 
 
+def sc(*args):
+    return subprocess.run([sys.executable, "scripts/sc.py", *args],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def listed(page):
+    """The test names showing on the signup page."""
+    return {who for who in signups if f"<li>{who}</li>" in page}
+
+
 name = f"livecheck-{int(time.time())}"
 links = {}
+signups = {}  # viewer name -> their link to the signup app
 try:
     for tool in ("rivals", "probe"):
         links[tool] = share("add", tool, name).split("link: ")[1]
@@ -80,6 +92,41 @@ try:
     check("a link gets 60 requests a minute", [s for s, _ in replies[:60]] == [200] * 60)
     check("the 61st is refused with a plain page", replies[60][0] == 429 and "Too many requests" in replies[60][1])
     check("another link still works meanwhile", get(comp)[0] == 200)
+    for i in range(4):
+        who = f"{name}-s{i}"
+        signups[who] = share("add", "signup", who).split("link: ")[1]
+    (ana, a), (ben, b) = list(signups.items())[:2]
+    status, page = get(a)
+    check("viewer is told the app saves things others can see",
+          status == 200 and "saves things that other people with access to it can see" in page)
+    check("app that saves nothing does not say it does", "saves things" not in get(comp)[1])
+    check("a viewer can add their name", listed(get(a, data=b"do=add")[1]) == {ana})
+    check("another viewer sees it", listed(get(b)[1]) == {ana})
+    check("both names are kept", listed(get(b, data=b"do=add")[1]) == {ana, ben})
+    check("opening a link with do=remove in the address changes nothing",
+          listed(get(a + "&do=remove")[1]) == {ana, ben})
+    check("removing takes away only your own name", listed(get(a, data=b"do=remove")[1]) == {ben})
+    copy = sc("backup", "signup").split("wrote ")[1]
+    get(b, data=b"do=remove")
+    emptied = listed(get(a)[1]) == set()
+    sc("restore", "signup", copy)
+    check("backup then restore brings the saved data back", emptied and listed(get(a)[1]) == {ben})
+    os.remove(copy)
+    get(b, data=b"do=remove")
+    clashed, lost = False, False
+    for _ in range(5):  # everyone saves at the same moment, until two of them collide
+        with ThreadPoolExecutor(4) as pool:
+            replies = dict(zip(signups, pool.map(lambda url: get(url, data=b"do=add"), signups.values())))
+        kept = {who for who, (status, _) in replies.items() if status == 200}
+        lost = lost or listed(get(a)[1]) != kept
+        clashed = any(s == 409 and "Someone else just saved" in p for s, p in replies.values())
+        for url in signups.values():
+            get(url, data=b"do=remove")
+        if clashed or lost:
+            break
+    check("saving at the same moment never silently loses a name", not lost)
+    check("the one who clashes is told to try again", clashed)
+    check("signup list is left empty", "Nobody yet" in get(a)[1])
     keyed = share("add", "comp", name + "-passkey", "--passkey").split("link: ")[1]
     # A Node script plays the browser and the passkey. The link goes in by environment, never printed.
     walk = subprocess.run(["node", "scripts/check_passkey.mjs"], env={**os.environ, "LINK": keyed},
@@ -90,6 +137,9 @@ try:
     for label, ok in json.loads(walk.stdout or "[]"):
         check(label, ok)
 finally:
+    for who, url in signups.items():
+        get(url, data=b"do=remove")  # does nothing unless a check stopped halfway
+        share("revoke", "signup", who)
     for tool in links:
         share("revoke", tool, name)
     share("revoke", "rivals", name + "-locked")
@@ -101,6 +151,7 @@ finally:
     share("revoke", "comp", name + "-passkey")
     share("revoke", "comp", name + "-rate")
 check("revoked repo-stats link is refused", get(stats)[0] == 403)
+check("revoked signup links are refused", all(get(url)[0] == 403 for url in signups.values()))
 for tool, url in links.items():
     check(f"revoked {tool} link is refused", get(url)[0] == 403)
 sys.exit(f"{len(failed)} check(s) failed" if failed else 0)

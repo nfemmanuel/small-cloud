@@ -6,8 +6,11 @@ Usage (from repo root):
   python scripts/sc.py publish examples/hello "Ana"    deploy a folder and get Ana's link
   python scripts/sc.py log             who opened what in the last 24 hours
   python scripts/sc.py secret <app> <name>             save a secret (typed or piped in) for a declared read
-An app folder may hold permissions.json, the outside URLs the gateway reads for it:
-  {"reads": [{"name": "repo", "url": "https://...", "why": "plain words", "secret": "optional-name"}]}
+  python scripts/sc.py backup <app>                    copy what the app saved into backups/
+  python scripts/sc.py restore <app> <file>            put a backup back
+An app folder may hold permissions.json: the outside URLs the gateway reads for it, and whether it saves.
+  {"reads": [{"name": "repo", "url": "https://...", "why": "plain words", "secret": "optional-name"}],
+   "saves": true}
 Then share it:  python scripts/share.py add comp "Ana" --claim --days 7
 """
 import getpass
@@ -22,6 +25,7 @@ import time
 from urllib.parse import urlsplit
 
 PROFILE, REGION, TABLE = "school", "us-west-1", "small-cloud-grants"
+DATA_TABLE, SAVE_BYTES = "small-cloud-data", 50_000  # what apps save, and the most one app can keep
 GATEWAY, GATEWAY_ROLE, APP_ROLE = "small-cloud-gateway", "small-cloud-gateway", "small-cloud-app"
 PASSKEY = "small-cloud-passkey"  # function and role: checks passkey signatures, may only write logs
 VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
@@ -74,6 +78,18 @@ def push(name, zip_path, create_args):
     return True
 
 
+def data_table():
+    """Return the ARN of the table for saved data, creating it if needed. It bills per request only."""
+    found = aws("dynamodb", "describe-table", "--table-name", DATA_TABLE, ok_fail=True)
+    if not found:
+        aws("dynamodb", "create-table", "--table-name", DATA_TABLE, "--billing-mode", "PAY_PER_REQUEST",
+            "--attribute-definitions", "AttributeName=app,AttributeType=S",
+            "--key-schema", "AttributeName=app,KeyType=HASH")
+        aws("dynamodb", "wait", "table-exists", "--table-name", DATA_TABLE)
+        found = aws("dynamodb", "describe-table", "--table-name", DATA_TABLE)
+    return found["Table"]["TableArn"]
+
+
 def up():
     table_arn = aws("dynamodb", "describe-table", "--table-name", TABLE)["Table"]["TableArn"]
     account_region = table_arn.split(":table/")[0].replace(":dynamodb:", ":lambda:")
@@ -82,8 +98,8 @@ def up():
         "--runtime", "nodejs22.x", "--handler", "verify.handler", "--role", role(PASSKEY, LOG_POLICY),
         "--timeout", "5", "--memory-size", "256"])
     arn = role(GATEWAY_ROLE, LOG_POLICY)
-    # The gateway may read grants, write only the claim, passkey and rate limit fields, and run apps
-    # and the passkey check. Nothing else.
+    # The gateway may read grants, write only the claim, passkey and rate limit fields, read and write
+    # saved data, and run apps and the passkey check. Nothing else.
     writable = ["token_hash", "claimed", "pk_challenge", "pk_challenge_until", "pk_session",
                 "pk_session_until", "pk_public", "pk_credential", "rl_minute", "rl_count"]
     aws("iam", "put-role-policy", "--role-name", GATEWAY_ROLE, "--policy-name", "gateway",
@@ -92,6 +108,7 @@ def up():
             {"Effect": "Allow", "Action": "dynamodb:UpdateItem", "Resource": table_arn, "Condition": {
                 "ForAllValues:StringEquals": {"dynamodb:Attributes": writable},
                 "StringEqualsIfExists": {"dynamodb:ReturnValues": ["NONE", "UPDATED_OLD", "UPDATED_NEW"]}}},
+            {"Effect": "Allow", "Action": ["dynamodb:GetItem", "dynamodb:PutItem"], "Resource": data_table()},
             {"Effect": "Allow", "Action": "ssm:GetParameter",
              "Resource": account_region.replace(":lambda:", ":ssm:") + ":parameter/small-cloud/*"},
             {"Effect": "Allow", "Action": "lambda:InvokeFunction",
@@ -135,9 +152,11 @@ def read_permissions(folder):
         return []
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    reads = data.get("reads") if isinstance(data, dict) and set(data) == {"reads"} else None
+    if not (isinstance(data, dict) and set(data) <= {"reads", "saves"} and isinstance(data.get("saves", False), bool)):
+        raise SystemExit(f'{path} may hold only "reads" (a list) and "saves" (true or false).')
+    reads = data.get("reads", [])
     if not isinstance(reads, list) or len(reads) > 3:  # 3 reads of 3 seconds fit in the gateway's time limit
-        raise SystemExit(f'{path} must be {{"reads": [...]}} with at most 3 entries.')
+        raise SystemExit(f'{path}: "reads" must be a list with at most 3 entries.')
     for r in reads:
         if not (isinstance(r, dict) and {"name", "url", "why"} <= set(r) <= {"name", "url", "why", "secret"}
                 and all(isinstance(v, str) and v.strip() for v in r.values())):
@@ -153,6 +172,16 @@ def read_permissions(folder):
     if len({r["name"] for r in reads}) != len(reads):
         raise SystemExit(f"{path}: two reads have the same name.")
     return reads
+
+
+def read_saves(folder):
+    """True if the folder's permissions.json says the app saves things."""
+    read_permissions(folder)  # checks the file
+    path = f"{folder}/permissions.json"
+    if not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get("saves", False)
 
 
 def find_secrets(folder):
@@ -205,7 +234,7 @@ def deploy(target):
         raise SystemExit(f"Folder name '{app}' must be lowercase letters, numbers and dashes.")
     if not any(os.path.exists(f"{folder}/{f}") for f in ("app.py", "app.mjs")):
         raise SystemExit(f"No app.py or app.mjs in {folder}")
-    reads = read_permissions(folder)  # checked before anything is uploaded
+    reads, saves = read_permissions(folder), read_saves(folder)  # checked before anything is uploaded
     found = find_secrets(folder)
     if found:
         raise SystemExit("Not deployed. This folder seems to hold secrets:\n  " + "\n  ".join(found) +
@@ -223,14 +252,62 @@ def deploy(target):
     push(name, package(name, folder, wrapper), [
         *language, "--role", arn, "--timeout", "5", "--memory-size", "256",
         "--vpc-config", sealed_network()])
-    # Written on every deploy, so removing permissions.json takes the reads away.
+    # Written on every deploy, so removing permissions.json takes the permissions away.
     aws("dynamodb", "put-item", "--table-name", TABLE, "--item", json.dumps({
         "token_hash": {"S": f"manifest#{app}"},
-        "reads": {"L": [{"M": {k: {"S": v} for k, v in r.items()}} for r in reads]}}))
+        "reads": {"L": [{"M": {k: {"S": v} for k, v in r.items()}} for r in reads]},
+        **({"saves": {"BOOL": True}} if saves else {})}))
     print(f"{app} is deployed (no public address; reached only through the gateway)")
     for r in reads:
         print(f"  the gateway reads {r['url']} for it" + (f" with secret '{r['secret']}'" if "secret" in r else ""))
+    if saves:
+        print("  it can save data, and the viewer is told so")
     return app
+
+
+def saved_item(app):
+    """(what the app saved, as JSON text, and its version number). Stops if the app doesn't save."""
+    def item(table, key):
+        found = aws("dynamodb", "get-item", "--table-name", table, "--key", json.dumps(key), "--consistent-read")
+        return (found or {}).get("Item", {})
+
+    if not item(TABLE, {"token_hash": {"S": f"manifest#{app}"}}).get("saves", {}).get("BOOL"):
+        raise SystemExit(f"'{app}' is not deployed as an app that saves things.")
+    data = item(DATA_TABLE, {"app": {"S": app}})
+    return (data["saved"]["S"], int(data["ver"]["N"])) if data else ("{}", 0)
+
+
+def backup(app):
+    text, _ = saved_item(app)
+    os.makedirs("backups", exist_ok=True)  # ignored by git: it can hold people's names
+    path = f"backups/{app}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(json.loads(text), f, indent=2)
+    print(f"wrote {path}")
+
+
+def restore(app, path):
+    """Replace what the app has saved with the contents of a backup file."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    text = json.dumps(data)
+    if not isinstance(data, dict) or len(text) > SAVE_BYTES:
+        raise SystemExit(f"{path} must hold one JSON object of at most {SAVE_BYTES} bytes.")
+    _, version = saved_item(app)
+    request = {"TableName": DATA_TABLE,
+               "Item": {"app": {"S": app}, "saved": {"S": text}, "ver": {"N": str(version + 1)}},
+               "ConditionExpression": "attribute_not_exists(ver)"}
+    if version:  # fails, rather than overwrite, if someone saves while this runs
+        request.update(ConditionExpression="ver = :old", ExpressionAttributeValues={":old": {"N": str(version)}})
+    # Through a file: saved data can be longer than Windows allows on a command line.
+    handle, temp = tempfile.mkstemp(suffix=".json")
+    try:
+        with os.fdopen(handle, "w") as f:
+            json.dump(request, f)
+        aws("dynamodb", "put-item", "--cli-input-json", f"file://{temp}")
+    finally:
+        os.remove(temp)
+    print(f"restored {app} from {path}")
 
 
 def publish(folder, person):
@@ -262,6 +339,10 @@ if __name__ == "__main__":
         publish(sys.argv[2], sys.argv[3])
     elif command == "secret" and len(sys.argv) == 4:
         secret(sys.argv[2], sys.argv[3])
+    elif command == "backup" and len(sys.argv) == 3:
+        backup(sys.argv[2])
+    elif command == "restore" and len(sys.argv) == 4:
+        restore(sys.argv[2], sys.argv[3])
     elif command == "log":
         log()
     else:
