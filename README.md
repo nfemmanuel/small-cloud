@@ -118,7 +118,29 @@ The app stays sealed: it has no database access. The gateway reads and writes fo
 - Only a POST (a button press) can save. Opening a link never changes anything.
 - Each save has a version number. If two people save at once, one gets "Someone else just saved" and nothing is overwritten silently.
 - The gateway's line on the page says the app saves things that other people with access can see.
-- Everything saved is shared by all of the app's viewers. There is no per-person private storage, and backups are made by hand.
+- Everything saved is shared by all of the app's viewers. There is no per-person private storage.
+
+## Daily snapshots
+
+Once a day (09:00 UTC) a separate function, `small-cloud-snapshot`, copies what every app has saved into the `small-cloud-snapshots` table. Each copy is deleted after 30 days. Its role can only read the saved data, add snapshots and write its own log.
+
+```
+python scripts/sc.py snapshots-up            # once: the table, the function and the daily schedule
+python scripts/sc.py snapshots signup        # which days can be restored
+```
+
+**RPO: 24 hours.** A restore from a snapshot can lose up to one day of changes. For a point you choose (before a risky change), run `backup` by hand.
+
+To restore:
+
+1. `python scripts/sc.py backup signup`, so the restore itself can be undone.
+2. `python scripts/sc.py snapshots signup`, and pick the last day the data was right. Dates are UTC.
+3. `python scripts/sc.py restore signup <YYYY-MM-DD>`
+4. Reload the app and check it.
+
+It takes effect on the next page load; nothing is redeployed. No recovery time (RTO) is promised: someone has to notice and run these commands.
+
+Limits: a missed or failed run raises no alert; the copies live in the same AWS account and region as the data. At this size the cost is within AWS's free allowances or a fraction of a cent a month.
 
 ## The share box
 

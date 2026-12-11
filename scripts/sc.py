@@ -8,7 +8,9 @@ Usage (from repo root):
   python scripts/sc.py share           a web page on this computer: who has access, add or remove people
   python scripts/sc.py secret <app> <name>             save a secret (typed or piped in) for a declared read
   python scripts/sc.py backup <app>                    copy what the app saved into backups/
-  python scripts/sc.py restore <app> <file>            put a backup back
+  python scripts/sc.py restore <app> <file or date>    put a backup file or a daily snapshot back
+  python scripts/sc.py snapshots <app>                 list the app's daily snapshots
+  python scripts/sc.py snapshots-up                    create or update the daily snapshot job (once)
 An app folder may hold permissions.json: the outside URLs the gateway reads for it, and whether it saves.
   {"reads": [{"name": "repo", "url": "https://...", "why": "plain words", "secret": "optional-name"}],
    "saves": true}
@@ -28,6 +30,8 @@ from urllib.parse import urlsplit
 PROFILE, REGION, TABLE = "school", "us-west-1", "small-cloud-grants"
 DATA_TABLE, SAVE_BYTES = "small-cloud-data", 50_000  # what apps save, and the most one app can keep
 GATEWAY, GATEWAY_ROLE, APP_ROLE = "small-cloud-gateway", "small-cloud-gateway", "small-cloud-app"
+SNAPSHOT, SNAPSHOT_TABLE = "small-cloud-snapshot", "small-cloud-snapshots"  # function and role; table
+SNAPSHOT_TIME = "cron(0 9 * * ? *)"  # daily at 09:00 UTC
 PASSKEY = "small-cloud-passkey"  # function and role: checks passkey signatures, may only write logs
 VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"  # apps had this before
 SEALED = "small-cloud-sealed"  # the private network apps run in
@@ -339,13 +343,71 @@ def backup(app):
     print(f"wrote {path}")
 
 
-def restore(app, path):
-    """Replace what the app has saved with the contents of a backup file."""
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+def snapshot_policy(data_arn, snapshot_arn):
+    """All the snapshot function may do: read the saved data, add snapshots, write its own log."""
+    logs = data_arn.split(":table/")[0].replace(":dynamodb:", ":logs:") + f":log-group:/aws/lambda/{SNAPSHOT}"
+    return {"Version": "2012-10-17", "Statement": [
+        {"Effect": "Allow", "Action": "dynamodb:Scan", "Resource": data_arn},
+        {"Effect": "Allow", "Action": "dynamodb:PutItem", "Resource": snapshot_arn},
+        {"Effect": "Allow", "Action": ["logs:CreateLogStream", "logs:PutLogEvents"], "Resource": logs + ":*"}]}
+
+
+def snapshots_up():
+    """The snapshot table, function and daily schedule. Leaves the gateway and apps alone."""
+    found = aws("dynamodb", "describe-table", "--table-name", SNAPSHOT_TABLE, ok_fail=True)
+    if not found:
+        aws("dynamodb", "create-table", "--table-name", SNAPSHOT_TABLE, "--billing-mode", "PAY_PER_REQUEST",
+            "--attribute-definitions", "AttributeName=app,AttributeType=S", "AttributeName=date,AttributeType=S",
+            "--key-schema", "AttributeName=app,KeyType=HASH", "AttributeName=date,KeyType=RANGE")
+        aws("dynamodb", "wait", "table-exists", "--table-name", SNAPSHOT_TABLE)
+        found = aws("dynamodb", "describe-table", "--table-name", SNAPSHOT_TABLE)
+    ttl = aws("dynamodb", "describe-time-to-live", "--table-name", SNAPSHOT_TABLE)["TimeToLiveDescription"]
+    if ttl["TimeToLiveStatus"] not in ("ENABLED", "ENABLING"):
+        aws("dynamodb", "update-time-to-live", "--table-name", SNAPSHOT_TABLE,
+            "--time-to-live-specification", "Enabled=true,AttributeName=expires")
+    logs = f"/aws/lambda/{SNAPSHOT}"
+    aws("logs", "create-log-group", "--log-group-name", logs, ok_fail=True)
+    aws("logs", "put-retention-policy", "--log-group-name", logs, "--retention-in-days", str(LOG_DAYS))
+    arn = role(SNAPSHOT, inline=snapshot_policy(data_table(), found["Table"]["TableArn"]))
+    push(SNAPSHOT, package(SNAPSHOT, "snapshot"), [
+        "--runtime", "python3.13", "--handler", "handler.lambda_handler", "--role", arn,
+        "--timeout", "60", "--memory-size", "128"])
+    function = aws("lambda", "get-function-configuration", "--function-name", SNAPSHOT)["FunctionArn"]
+    rule = aws("events", "put-rule", "--name", f"{SNAPSHOT}-daily", "--schedule-expression", SNAPSHOT_TIME)["RuleArn"]
+    aws("lambda", "add-permission", "--function-name", SNAPSHOT, "--statement-id", "daily", "--action",
+        "lambda:InvokeFunction", "--principal", "events.amazonaws.com", "--source-arn", rule,
+        ok_fail=True)  # fails if it is already there
+    if aws("events", "put-targets", "--rule", f"{SNAPSHOT}-daily",
+           "--targets", f"Id=snapshot,Arn={function}")["FailedEntryCount"]:
+        raise SystemExit("The schedule could not be pointed at the function.")
+    print("daily snapshots are on")
+
+
+def snapshots(app):
+    """List the app's snapshots, oldest first. Shows sizes, not what was saved."""
+    found = aws("dynamodb", "query", "--table-name", SNAPSHOT_TABLE, "--key-condition-expression", "#a = :a",
+                "--expression-attribute-names", '{"#a": "app"}',
+                "--expression-attribute-values", json.dumps({":a": {"S": app}}))["Items"]
+    for item in found:
+        print(f"{item['date']['S']}  version {item['ver']['N']}, {len(item['saved']['S'].encode())} bytes")
+    print(f"{len(found)} snapshot(s) of {app}")
+
+
+def restore(app, source):
+    """Replace what the app has saved with a backup file, or with the snapshot of a date (YYYY-MM-DD)."""
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", source):
+        key = {"app": {"S": app}, "date": {"S": source}}
+        item = (aws("dynamodb", "get-item", "--table-name", SNAPSHOT_TABLE, "--key", json.dumps(key),
+                    "--consistent-read") or {}).get("Item")
+        if not item:
+            raise SystemExit(f"No snapshot of '{app}' for {source}. See: python scripts/sc.py snapshots {app}")
+        data = json.loads(item["saved"]["S"])
+    else:
+        with open(source, encoding="utf-8") as f:
+            data = json.load(f)
     text = json.dumps(data)
     if not isinstance(data, dict) or len(text) > SAVE_BYTES:
-        raise SystemExit(f"{path} must hold one JSON object of at most {SAVE_BYTES} bytes.")
+        raise SystemExit(f"{source} must hold one JSON object of at most {SAVE_BYTES} bytes.")
     _, version = saved_item(app)
     request = {"TableName": DATA_TABLE,
                "Item": {"app": {"S": app}, "saved": {"S": text}, "ver": {"N": str(version + 1)}},
@@ -360,7 +422,7 @@ def restore(app, path):
         aws("dynamodb", "put-item", "--cli-input-json", f"file://{temp}")
     finally:
         os.remove(temp)
-    print(f"restored {app} from {path}")
+    print(f"restored {app} from {source}")
 
 
 def publish(folder, person):
@@ -416,6 +478,10 @@ if __name__ == "__main__":
         backup(sys.argv[2])
     elif command == "restore" and len(sys.argv) == 4:
         restore(sys.argv[2], sys.argv[3])
+    elif command == "snapshots" and len(sys.argv) == 3:
+        snapshots(sys.argv[2])
+    elif command == "snapshots-up":
+        snapshots_up()
     elif command == "log":
         log()
     elif command == "share":
