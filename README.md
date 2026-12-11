@@ -49,7 +49,8 @@ def handle(request):          # {"viewer": "Ana", "form": {...}}
 
 ```
 python scripts/sc.py up                                   # the gateway (once)
-python scripts/sc.py deploy comp                          # apps/comp
+python scripts/sc.py deploy comp                          # apps/comp (Python)
+python scripts/sc.py deploy split                         # apps/split (JavaScript, app.mjs)
 python scripts/share.py add comp "Ana" --claim --days 7   # Ana's link: her device only, one week
 python scripts/sc.py log                                  # who opened what
 ```

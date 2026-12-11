@@ -7,6 +7,7 @@ Usage (from repo root):
 Then share it:  python scripts/share.py add comp "Ana" --claim --days 7
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -51,8 +52,7 @@ def push(name, zip_path, create_args):
         aws("lambda", "update-function-code", "--function-name", name, "--zip-file", f"fileb://{zip_path}")
         aws("lambda", "wait", "function-updated-v2", "--function-name", name)
         return False
-    aws("lambda", "create-function", "--function-name", name, "--runtime", "python3.13",
-        "--zip-file", f"fileb://{zip_path}", *create_args)
+    aws("lambda", "create-function", "--function-name", name, "--zip-file", f"fileb://{zip_path}", *create_args)
     aws("lambda", "wait", "function-active-v2", "--function-name", name)
     return True
 
@@ -71,7 +71,7 @@ def up():
             {"Effect": "Allow", "Action": "lambda:InvokeFunction",
              "Resource": f"{account_region}:function:small-cloud-app-*"}]}))
     created = push(GATEWAY, package(GATEWAY, "gateway", "shared"), [
-        "--handler", "handler.lambda_handler", "--role", arn, "--timeout", "15", "--memory-size", "256",
+        "--runtime", "python3.13", "--handler", "handler.lambda_handler", "--role", arn, "--timeout", "15", "--memory-size", "256",
         "--environment", json.dumps({"Variables": {"GRANTS_TABLE": TABLE}})])
     if created:
         aws("lambda", "create-function-url-config", "--function-name", GATEWAY, "--auth-type", "NONE")
@@ -102,8 +102,13 @@ def deploy(app):
     name = f"small-cloud-app-{app}"
     # The app's role has no permissions beyond writing logs and joining the private network.
     arn = role(APP_ROLE, VPC_POLICY)
-    push(name, package(name, f"apps/{app}", "runtime"), [
-        "--handler", "runtime.lambda_handler", "--role", arn, "--timeout", "5", "--memory-size", "256",
+    # app.mjs means JavaScript, app.py means Python. Each has a small wrapper that calls handle().
+    if os.path.exists(f"apps/{app}/app.mjs"):
+        wrapper, language = "runtime-node", ["--runtime", "nodejs22.x", "--handler", "index.handler"]
+    else:
+        wrapper, language = "runtime", ["--runtime", "python3.13", "--handler", "runtime.lambda_handler"]
+    push(name, package(name, f"apps/{app}", wrapper), [
+        *language, "--role", arn, "--timeout", "5", "--memory-size", "256",
         "--vpc-config", sealed_network()])
     print(f"{app} is deployed (no public address; reached only through the gateway)")
 

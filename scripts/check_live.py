@@ -65,12 +65,15 @@ try:
           status == 200 and page.count("blocked (") == 2 and "GOT THROUGH" not in page)
     check("comp link is refused by nosy", get(nosy.split("?")[0] + "?" + comp.split("?")[1])[0] == 403)
     check("expired link is refused", get(short)[0] == 403)
+    split = share("add", "split", name).split("link: ")[1]
+    check("JavaScript app runs behind the gateway", "$3.34" in get(split, data=b"total=10&names=a,b,c")[1])
 finally:
     for tool in links:
         share("revoke", tool, name)
     share("revoke", "rivals", name + "-locked")
     share("revoke", "comp", name)
     share("revoke", "nosy", name)
+    share("revoke", "split", name)
     share("revoke", "comp", name + "-short")
 for tool, url in links.items():
     check(f"revoked {tool} link is refused", get(url)[0] == 403)
