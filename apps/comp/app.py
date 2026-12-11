@@ -21,7 +21,7 @@ def handle(request):
         for h in HEROES:
             if role in h["roles"]:
                 checked = " checked" if h["id"] in picked else ""
-                out.append(f"<label style='display:inline-block;width:48%'><input type=checkbox "
+                out.append(f"<label><input type=checkbox "
                            f"name=h value={h['id']}{checked}> {html.escape(h['name'])}</label>")
     out.append("<p><button>Check</button></p></form>")
     if picked:

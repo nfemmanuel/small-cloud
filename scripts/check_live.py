@@ -66,6 +66,11 @@ try:
           status == 200 and page.count("blocked (") == 2 and "GOT THROUGH" not in page)
     check("comp link is refused by nosy", get(nosy.split("?")[0] + "?" + comp.split("?")[1])[0] == 403)
     check("expired link is refused", get(short)[0] == 403)
+    check("app with no permissions says it reads nothing", "reads nothing from outside" in get(comp)[1])
+    stats = share("add", "repo-stats", name).split("link: ")[1]
+    status, page = get(stats)
+    check("viewer is told what the app reads", status == 200 and "reads from <b>api.github.com</b>" in page)
+    check("sealed app shows data the gateway read for it", "<h1>nfemmanuel/small-cloud</h1>" in page)
     split = share("add", "split", name).split("link: ")[1]
     check("JavaScript app runs behind the gateway", "$3.34" in get(split, data=b"total=10&names=a,b,c")[1])
     keyed = share("add", "comp", name + "-passkey", "--passkey").split("link: ")[1]
@@ -84,8 +89,10 @@ finally:
     share("revoke", "comp", name)
     share("revoke", "nosy", name)
     share("revoke", "split", name)
+    share("revoke", "repo-stats", name)
     share("revoke", "comp", name + "-short")
     share("revoke", "comp", name + "-passkey")
+check("revoked repo-stats link is refused", get(stats)[0] == 403)
 for tool, url in links.items():
     check(f"revoked {tool} link is refused", get(url)[0] == 403)
 sys.exit(f"{len(failed)} check(s) failed" if failed else 0)

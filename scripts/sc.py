@@ -5,8 +5,12 @@ Usage (from repo root):
   python scripts/sc.py deploy comp     deploy apps/comp as a sealed app
   python scripts/sc.py publish examples/hello "Ana"    deploy a folder and get Ana's link
   python scripts/sc.py log             who opened what in the last 24 hours
+  python scripts/sc.py secret <app> <name>             save a secret (typed or piped in) for a declared read
+An app folder may hold permissions.json, the outside URLs the gateway reads for it:
+  {"reads": [{"name": "repo", "url": "https://...", "why": "plain words", "secret": "optional-name"}]}
 Then share it:  python scripts/share.py add comp "Ana" --claim --days 7
 """
+import getpass
 import json
 import os
 import re
@@ -15,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
 
 PROFILE, REGION, TABLE = "school", "us-west-1", "small-cloud-grants"
 GATEWAY, GATEWAY_ROLE, APP_ROLE = "small-cloud-gateway", "small-cloud-gateway", "small-cloud-app"
@@ -78,6 +83,8 @@ def up():
             {"Effect": "Allow", "Action": "dynamodb:UpdateItem", "Resource": table_arn, "Condition": {
                 "ForAllValues:StringEquals": {"dynamodb:Attributes": writable},
                 "StringEqualsIfExists": {"dynamodb:ReturnValues": ["NONE", "UPDATED_OLD", "UPDATED_NEW"]}}},
+            {"Effect": "Allow", "Action": "ssm:GetParameter",
+             "Resource": account_region.replace(":lambda:", ":ssm:") + ":parameter/small-cloud/*"},
             {"Effect": "Allow", "Action": "lambda:InvokeFunction",
              "Resource": [f"{account_region}:function:small-cloud-app-*",
                           f"{account_region}:function:{PASSKEY}"]}]}))
@@ -109,6 +116,58 @@ def sealed_network():
     return f"SubnetIds={subnets[0]['SubnetId']},SecurityGroupIds={group}"
 
 
+def read_permissions(folder):
+    """The reads declared in the folder's permissions.json, checked. No file means no reads."""
+    path = f"{folder}/permissions.json"
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    reads = data.get("reads") if isinstance(data, dict) and set(data) == {"reads"} else None
+    if not isinstance(reads, list) or len(reads) > 3:  # 3 reads of 3 seconds fit in the gateway's time limit
+        raise SystemExit(f'{path} must be {{"reads": [...]}} with at most 3 entries.')
+    for r in reads:
+        if not (isinstance(r, dict) and {"name", "url", "why"} <= set(r) <= {"name", "url", "why", "secret"}
+                and all(isinstance(v, str) and v.strip() for v in r.values())):
+            raise SystemExit(f"{path}: each read needs name, url and why, and may have secret.")
+        for key in ("name", "secret"):
+            if key in r and not re.fullmatch(r"[a-z0-9_-]{1,30}", r[key]):
+                raise SystemExit(f"{path}: {key} must be lowercase letters, numbers, dashes or underscores.")
+        # One fixed https address: a plain site name (no login or port part) and nothing to fill in.
+        if not re.fullmatch(r"https://[a-z0-9-]+(\.[a-z0-9-]+)+([/?][!-~]*)?", r["url"]) or set("{}\\#") & set(r["url"]):
+            raise SystemExit(f"{path}: url must be a full https:// address, not '{r['url']}'.")
+        if len(r["why"]) > 200 or not r["why"].isprintable():
+            raise SystemExit(f"{path}: why must be one plain line, 200 characters at most.")
+    if len({r["name"] for r in reads}) != len(reads):
+        raise SystemExit(f"{path}: two reads have the same name.")
+    return reads
+
+
+def secret(app, name):
+    """Save a secret for one of the app's declared reads. The value never goes on a command line."""
+    key = {"token_hash": {"S": f"manifest#{app}"}}
+    item = (aws("dynamodb", "get-item", "--table-name", TABLE, "--key", json.dumps(key),
+                "--consistent-read") or {}).get("Item", {})
+    hosts = {urlsplit(r["M"]["url"]["S"]).hostname for r in item.get("reads", {}).get("L", [])
+             if r["M"].get("secret", {}).get("S") == name}
+    if len(hosts) != 1:
+        raise SystemExit(f"Deploy '{app}' first, with permissions.json using the secret '{name}' for one site.")
+    host = hosts.pop()
+    value = (getpass.getpass("Secret: ") if sys.stdin.isatty() else sys.stdin.read()).strip()
+    if not value:
+        raise SystemExit("No secret given.")
+    # The AWS command reads the value from a private temporary file, removed right after.
+    handle, path = tempfile.mkstemp(suffix=".json")
+    try:
+        with os.fdopen(handle, "w") as f:
+            json.dump({"Name": f"/small-cloud/{app}/{name}", "Type": "SecureString", "Tier": "Standard",
+                       "Overwrite": True, "Value": json.dumps({"host": host, "value": value})}, f)
+        aws("ssm", "put-parameter", "--cli-input-json", f"file://{path}")
+    finally:
+        os.remove(path)
+    print(f"saved. The gateway will send it only to {host}; the app never sees it.")
+
+
 def deploy(target):
     """target is a folder holding app.py or app.mjs, or the name of one under apps/."""
     folder = target if os.path.isdir(target) else f"apps/{target}"
@@ -117,6 +176,7 @@ def deploy(target):
         raise SystemExit(f"Folder name '{app}' must be lowercase letters, numbers and dashes.")
     if not any(os.path.exists(f"{folder}/{f}") for f in ("app.py", "app.mjs")):
         raise SystemExit(f"No app.py or app.mjs in {folder}")
+    reads = read_permissions(folder)  # checked before anything is uploaded
     name = f"small-cloud-app-{app}"
     # The app's role has no permissions beyond writing logs and joining the private network.
     arn = role(APP_ROLE, VPC_POLICY)
@@ -128,7 +188,13 @@ def deploy(target):
     push(name, package(name, folder, wrapper), [
         *language, "--role", arn, "--timeout", "5", "--memory-size", "256",
         "--vpc-config", sealed_network()])
+    # Written on every deploy, so removing permissions.json takes the reads away.
+    aws("dynamodb", "put-item", "--table-name", TABLE, "--item", json.dumps({
+        "token_hash": {"S": f"manifest#{app}"},
+        "reads": {"L": [{"M": {k: {"S": v} for k, v in r.items()}} for r in reads]}}))
     print(f"{app} is deployed (no public address; reached only through the gateway)")
+    for r in reads:
+        print(f"  the gateway reads {r['url']} for it" + (f" with secret '{r['secret']}'" if "secret" in r else ""))
     return app
 
 
@@ -159,6 +225,8 @@ if __name__ == "__main__":
         deploy(sys.argv[2])
     elif command == "publish" and len(sys.argv) > 3:
         publish(sys.argv[2], sys.argv[3])
+    elif command == "secret" and len(sys.argv) == 4:
+        secret(sys.argv[2], sys.argv[3])
     elif command == "log":
         log()
     else:

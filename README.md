@@ -43,7 +43,7 @@ Known gaps (standalone tools): DNS lookups still resolve from a locked tool; a v
 A builder writes one function and the platform does the rest. No AWS code, no access checks.
 
 ```python
-def handle(request):          # {"viewer": "Ana", "form": {...}}
+def handle(request):          # {"viewer": "Ana", "form": {...}, "data": {...}}
     return f"<h1>Hi {request['viewer']}</h1>"      # escape anything a person typed
 ```
 
@@ -57,6 +57,29 @@ python scripts/sc.py publish examples/hello "Ana"         # any folder to a link
 ```
 
 How a visit works: the gateway checks the link, then runs the app and returns its HTML. The app has no public address, no internet, no permission to read the grants table, never sees the token, and its page can't run scripts. `apps/nosy` tries to break this and reports "blocked".
+
+## Data gate: outside data without internet or secrets
+
+An app that needs outside data declares it in `permissions.json` next to its code:
+
+```json
+{"reads": [{"name": "repo", "url": "https://api.github.com/repos/nfemmanuel/small-cloud",
+            "why": "public facts about this project's code"}]}
+```
+
+```
+python scripts/sc.py deploy repo-stats           # apps/repo-stats
+python scripts/sc.py secret <app> <name>         # only for a read with "secret": "<name>"; typed or piped in
+```
+
+After the access checks pass, the gateway fetches each declared URL and gives the app `request["data"]["repo"]`, the reply as text, or `None` if it failed. The app stays sealed.
+
+- The app can't pick or change a URL, so a visitor can't talk it into fetching something else (the confused-deputy problem).
+- Up to 3 reads: https only, GET only, 3 seconds, 100 KB, redirects not followed.
+- A secret is stored encrypted (SSM), sent by the gateway as `Authorization: Bearer`, and only to the site it was saved for. The app never sees it; a reply that repeats it is thrown away.
+- Every app page starts with the gateway's own line saying which sites the app reads and why, or that it reads nothing. So that an app can't hide or cover that line, apps can't bring their own CSS (or SVG, MathML, popovers).
+
+Limits: the "why" is the builder's own words; only the site name is enforced. Secrets are tested offline only, not yet with a real one.
 
 ## Passkey links
 

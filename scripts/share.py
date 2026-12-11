@@ -29,7 +29,7 @@ def aws(*args):
 
 def grants(tool):
     items = aws("dynamodb", "scan", "--table-name", TABLE)["Items"]
-    return [i for i in items if i["tool"]["S"] == tool]
+    return [i for i in items if i.get("tool", {}).get("S") == tool]  # app manifests have no tool
 
 
 def expiry():

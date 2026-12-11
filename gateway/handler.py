@@ -2,13 +2,19 @@
 
 Address: <gateway URL>/<app>?t=<token>. The app is a separate function with no public address.
 It is told who is looking and what they typed. It never sees the token, so it can't leak it.
+
+The data gate: an app has no internet. If its permissions.json declares URLs, the gateway reads them
+itself and hands the app only the text that came back. Secrets stay in the gateway.
 """
 import base64
+import hashlib
+import html
 import json
 import os
 import re
 import time
-from urllib.parse import parse_qs
+import urllib.request
+from urllib.parse import parse_qs, urlsplit
 
 import boto3  # package-provided: AWS SDK, already installed in the Lambda runtime
 from gate import HEADERS, claim_step, find_grant  # ours: shared/gate.py
@@ -16,17 +22,82 @@ from passkey import passkey_step  # ours: shared/passkey.py
 
 TABLE = boto3.resource("dynamodb").Table(os.environ["GRANTS_TABLE"])
 LAMBDA = boto3.client("lambda")
+SSM = boto3.client("ssm")  # where secrets are kept, encrypted
+READ_SECONDS, READ_BYTES = 3, 100_000
 
-# Browser rules for app pages: no scripts, nothing loaded from other sites, forms only post back here.
+# The only styling on any page. Apps can't add their own, so they can't hide or cover the line
+# that says what they read.
+STYLE = ("html,body{display:block!important;visibility:visible!important}"
+         "body{font-family:sans-serif;max-width:640px;margin:2em auto;padding:0 1em;color:#000;background:#fff}"
+         "#sc-reads{display:block;color:#333;background:#eee;padding:.5em;font-size:small}"
+         "label{display:inline-block;min-width:48%}")
+STYLE_HASH = base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode()
+# Browser rules for app pages: no scripts, only the style above, nothing loaded from other sites,
+# forms only post back here.
 APP_HEADERS = {**HEADERS, "Content-Security-Policy":
-               "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; "
+               f"default-src 'none'; style-src 'sha256-{STYLE_HASH}'; form-action 'self'; base-uri 'none'; "
                "frame-ancestors 'none'; sandbox allow-forms allow-same-origin"}
-PAGE = ("<!doctype html><meta name=viewport content='width=device-width'><title>{title}</title>"
-        "<body style='font-family:sans-serif;max-width:640px;margin:2em auto;padding:0 1em'>")
+PAGE = "<!doctype html><meta name=viewport content='width=device-width'><title>{title}</title><style>{style}</style><body>"
 
 
 def say(status, title, text):
-    return {"statusCode": status, "headers": HEADERS, "body": PAGE.format(title=title) + f"<h1>{title}</h1><p>{text}</p>"}
+    return {"statusCode": status, "headers": HEADERS,
+            "body": PAGE.format(title=title, style=STYLE) + f"<h1>{title}</h1><p>{text}</p>"}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would send the request (and its secret) somewhere nobody declared."""
+    def redirect_request(self, *args):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def fetch(app, read):
+    """GET one declared URL. Returns the text, or None if anything at all goes wrong."""
+    try:
+        headers, secret = {"User-Agent": "small-cloud"}, None
+        if read.get("secret"):
+            found = SSM.get_parameter(Name=f"/small-cloud/{app}/{read['secret']}", WithDecryption=True)
+            stored = json.loads(found["Parameter"]["Value"])
+            # A secret only goes to the site it was saved for, even if a later deploy changes the URL.
+            if stored["host"] != urlsplit(read["url"]).hostname:
+                raise PermissionError("secret was saved for another site")
+            secret = stored["value"]
+            headers["Authorization"] = f"Bearer {secret}"
+        deadline, body = time.monotonic() + READ_SECONDS, b""
+        with OPENER.open(urllib.request.Request(read["url"], headers=headers), timeout=READ_SECONDS) as reply:
+            while len(body) <= READ_BYTES:
+                piece = reply.read1(65536)
+                if not piece:
+                    break
+                body += piece
+                if time.monotonic() > deadline:  # the timeout above doesn't stop a slow trickle
+                    raise TimeoutError
+        if len(body) > READ_BYTES:
+            raise ValueError("too big")
+        text = body.decode(errors="replace")
+        if secret and secret in text:  # some sites repeat your request back to you
+            raise PermissionError("reply contains the secret")
+        return text
+    except Exception as e:  # only the kind of error is logged: its message could contain the secret
+        print(f"app {app} read {read.get('name')} failed: {type(e).__name__}")
+        return None
+
+
+def reads_line(reads):
+    """What the viewer is told, on every app page, in the gateway's words."""
+    if not reads:
+        return "<p id=sc-reads>small-cloud: this app reads nothing from outside.</p>"
+    items = "; ".join(f"<b>{html.escape(urlsplit(r['url']).hostname)}</b> ({html.escape(r['why'])})" for r in reads)
+    return f"<p id=sc-reads>small-cloud: this app reads from {items}. It has no other way out.</p>"
+
+
+def contain(page):
+    """Turn off the few bits of plain HTML that can draw on top of earlier content without any CSS."""
+    page = re.sub(r"<(?=/?(?:svg|math)\b)", "&lt;", page, flags=re.I)
+    return re.sub(r"popover|commandfor", "blocked", page, flags=re.I)
 
 
 def record(app, viewer, result):
@@ -62,9 +133,12 @@ def lambda_handler(event, context):
 
     posted = event.get("requestContext", {}).get("http", {}).get("method") == "POST"
     form = parse_qs(body) if posted else {}
+    # Only reached after every access check, so a refused visit causes no outside request.
+    reads = TABLE.get_item(Key={"token_hash": f"manifest#{app}"}, ConsistentRead=True).get("Item", {}).get("reads", [])
+    data = {r["name"]: fetch(app, r) for r in reads}
     try:
         reply = LAMBDA.invoke(FunctionName=f"small-cloud-app-{app}",
-                              Payload=json.dumps({"viewer": grant["name"], "form": form}))
+                              Payload=json.dumps({"viewer": grant["name"], "form": form, "data": data}))
         out = json.loads(reply["Payload"].read())
     except Exception as e:  # the app is missing, too busy, or sent back something unreadable
         print(f"app {app} could not be run: {type(e).__name__}")
@@ -74,4 +148,5 @@ def lambda_handler(event, context):
         return say(502, "This tool hit an error", "Tell the person who shared it with you.")
     record(app, grant["name"], "opened")
     # Only the app's HTML is used. It can't set headers or cookies.
-    return {"statusCode": 200, "headers": APP_HEADERS, "body": PAGE.format(title=app) + out["html"]}
+    return {"statusCode": 200, "headers": APP_HEADERS,
+            "body": PAGE.format(title=app, style=STYLE) + reads_line(reads) + contain(out["html"])}
