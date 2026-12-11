@@ -1,0 +1,439 @@
+{
+ "snapshot": "hero_data/2026-10-24d_S10.5",
+ "rows": [
+  {
+   "id": "adam-warlock",
+   "name": "Adam Warlock",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "angela",
+   "name": "Angela",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "black-cat",
+   "name": "Black Cat",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "black-panther",
+   "name": "Black Panther",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "black-widow",
+   "name": "Black Widow",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "blade",
+   "name": "Blade",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "captain-america",
+   "name": "Captain America",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "cloak-and-dagger",
+   "name": "Cloak & Dagger",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "cyclops",
+   "name": "Cyclops",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "daredevil",
+   "name": "Daredevil",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "deadpool",
+   "name": "Deadpool",
+   "roles": [
+    "Vanguard",
+    "Duelist",
+    "Strategist"
+   ],
+   "difficulty": null
+  },
+  {
+   "id": "devil-dinosaur",
+   "name": "Devil Dinosaur",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "doctor-strange",
+   "name": "Doctor Strange",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "elsa-bloodstone",
+   "name": "Elsa Bloodstone",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "emma-frost",
+   "name": "Emma Frost",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "gambit",
+   "name": "Gambit",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "gorr",
+   "name": "Gorr",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "groot",
+   "name": "Groot",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "hawkeye",
+   "name": "Hawkeye",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "hela",
+   "name": "Hela",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "hulk",
+   "name": "Hulk",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "human-torch",
+   "name": "Human Torch",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "invisible-woman",
+   "name": "Invisible Woman",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "iron-fist",
+   "name": "Iron Fist",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "iron-man",
+   "name": "Iron Man",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "jeff-the-land-shark",
+   "name": "Jeff the Land Shark",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "jubilee",
+   "name": "Jubilee",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "loki",
+   "name": "Loki",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "luna-snow",
+   "name": "Luna Snow",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "magik",
+   "name": "Magik",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "magneto",
+   "name": "Magneto",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "mantis",
+   "name": "Mantis",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "mister-fantastic",
+   "name": "Mister Fantastic",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "moon-knight",
+   "name": "Moon Knight",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "namor",
+   "name": "Namor",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "peni-parker",
+   "name": "Peni Parker",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 4
+  },
+  {
+   "id": "phoenix",
+   "name": "Phoenix",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "psylocke",
+   "name": "Psylocke",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 5
+  },
+  {
+   "id": "rocket-raccoon",
+   "name": "Rocket Raccoon",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "rogue",
+   "name": "Rogue",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 5
+  },
+  {
+   "id": "scarlet-witch",
+   "name": "Scarlet Witch",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "spider-man",
+   "name": "Spider-Man",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 5
+  },
+  {
+   "id": "squirrel-girl",
+   "name": "Squirrel Girl",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "star-lord",
+   "name": "Star-Lord",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "storm",
+   "name": "Storm",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "the-hood",
+   "name": "The Hood",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "the-punisher",
+   "name": "The Punisher",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "the-thing",
+   "name": "The Thing",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "thor",
+   "name": "Thor",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "ultron",
+   "name": "Ultron",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 2
+  },
+  {
+   "id": "venom",
+   "name": "Venom",
+   "roles": [
+    "Vanguard"
+   ],
+   "difficulty": 1
+  },
+  {
+   "id": "white-fox",
+   "name": "White Fox",
+   "roles": [
+    "Strategist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "winter-soldier",
+   "name": "Winter Soldier",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  },
+  {
+   "id": "wolverine",
+   "name": "Wolverine",
+   "roles": [
+    "Duelist"
+   ],
+   "difficulty": 3
+  }
+ ]
+}

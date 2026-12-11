@@ -4,6 +4,7 @@ Usage (from repo root):  python scripts/check_live.py
 Expects rivals and probe to be locked down. Exits with an error if any check fails.
 """
 import http.cookiejar
+import json
 import subprocess
 import sys
 import time
@@ -26,6 +27,7 @@ def get(url, opener=urllib.request.build_opener(), data=None):
 
 
 failed = []
+first_hero = json.load(open("apps/comp/heroes.json", encoding="utf-8"))["rows"][0]["id"].encode()
 
 
 def check(label, ok):
@@ -52,10 +54,24 @@ try:
     check("claiming device gets the tool", status == 200 and "Team comp checker</h1>" in page)
     check("claiming device can come back", get(locked, device)[0] == 200)
     check("another device is refused", get(locked)[0] == 403)
+    comp = share("add", "comp", name).split("link: ")[1]
+    nosy = share("add", "nosy", name).split("link: ")[1]
+    short = share("add", "comp", name + "-short", "--days", "0").split("link: ")[1]
+    status, page = get(comp)
+    check("gateway runs the comp app", status == 200 and "Team comp checker</h1>" in page)
+    check("app form posts through the gateway", "Your comp" in get(comp, data=b"h=" + first_hero)[1])
+    status, page = get(nosy)
+    check("hostile app can't reach the internet or read grants",
+          status == 200 and page.count("blocked (") == 2 and "GOT THROUGH" not in page)
+    check("comp link is refused by nosy", get(nosy.split("?")[0] + "?" + comp.split("?")[1])[0] == 403)
+    check("expired link is refused", get(short)[0] == 403)
 finally:
     for tool in links:
         share("revoke", tool, name)
     share("revoke", "rivals", name + "-locked")
+    share("revoke", "comp", name)
+    share("revoke", "nosy", name)
+    share("revoke", "comp", name + "-short")
 for tool, url in links.items():
     check(f"revoked {tool} link is refused", get(url)[0] == 403)
 sys.exit(f"{len(failed)} check(s) failed" if failed else 0)

@@ -2,18 +2,21 @@
 import hashlib
 import os
 import secrets
+import time
 
 # Headers for every page: don't keep a copy, and don't send the link (token included) to other sites.
 HEADERS = {"Content-Type": "text/html; charset=utf-8",
            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
-def find_grant(table, token):
-    """Return the grant for this link, or None if it's unknown, revoked, or for another tool."""
-    # AWS_LAMBDA_FUNCTION_NAME is set by Lambda; our functions are named small-cloud-<tool>.
-    tool = os.environ["AWS_LAMBDA_FUNCTION_NAME"].removeprefix("small-cloud-")
+def find_grant(table, token, tool=None):
+    """Return the grant for this link, or None if it's unknown, revoked, expired, or for another tool."""
+    # The gateway says which app it wants. A standalone tool is named by its function: small-cloud-<tool>.
+    tool = tool or os.environ["AWS_LAMBDA_FUNCTION_NAME"].removeprefix("small-cloud-")
     grant = table.get_item(Key={"token_hash": hashlib.sha256(token.encode()).hexdigest()}).get("Item")
     if not grant or grant.get("revoked") or grant.get("tool") != tool:
+        return None
+    if "expires" in grant and time.time() > int(grant["expires"]):
         return None
     return grant
 

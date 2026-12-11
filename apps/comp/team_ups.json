@@ -1,0 +1,653 @@
+{
+ "snapshot": "hero_data/2026-10-24d_S10.5",
+ "rows": [
+  {
+   "name": "Cosmic Cyclone",
+   "anchor_id": "adam-warlock",
+   "partner_id": "storm",
+   "effect": "Teammates linked by Soul Bond receive a Speed Boost."
+  },
+  {
+   "name": "Flawless Design",
+   "anchor_id": "adam-warlock",
+   "partner_id": "ultron",
+   "effect": "Cosmic Cluster now provides healing to allies."
+  },
+  {
+   "name": "Odin's Unacknowledged",
+   "anchor_id": "angela",
+   "partner_id": "loki",
+   "effect": "Project an Illusion forward. The illusion utilizes Assassin's Charge to thrust at enemies. Enemies struck head-on will be carried through the air for a short while."
+  },
+  {
+   "name": "Asgardians of the Galaxy",
+   "anchor_id": "angela",
+   "partner_id": "star-lord",
+   "effect": "Activation grants Reveal within a targeted area. Activating the ability again performs a slam attack; enemies hit by the slam are Grounded."
+  },
+  {
+   "name": "Feline Alliance",
+   "anchor_id": "black-cat",
+   "partner_id": "black-panther",
+   "effect": "Taking damage accumulates Vibranium Energy. Upon reaching a specific threshold, Black Cat can unleash a violent explosion, damaging and Knocking back surrounding enemies while gaining a brief Speed Boost and Bonus Health. For every enemy hit, gain 50 Fortune, up to a max of 100. {{Control Effect"
+  },
+  {
+   "name": "Binding Ties",
+   "anchor_id": "black-cat",
+   "partner_id": "spider-man",
+   "effect": "Turn of Fortune is replaced by Spider-Web Grapple, which has 2 charges. Landing the grapple on an enemy steals Fortune {{Currency Icon|Fortune}} and applies a Spider-Tracer. If Black Cat hits an enemy carrying a Spider-Tracer with any other ability, she triggers the mark to deal bonus damage."
+  },
+  {
+   "name": "Damisa-Yao",
+   "anchor_id": "black-panther",
+   "partner_id": "storm",
+   "effect": "Triggers the elemental power within his armor, dealing damage and applying Slow to surrounding enemies while attaching Vibranium Marks."
+  },
+  {
+   "name": "Dimensional Shortcut",
+   "anchor_id": "black-panther",
+   "partner_id": "magik",
+   "effect": "Activate a Limbo stepping disc to instantly return to your position from a few seconds ago, gaining Bonus Health in the process. When the teleport ends, the disc collapses in an explosion, damaging nearby enemies and applying Vibranium Marks."
+  },
+  {
+   "name": "Allied Agents",
+   "anchor_id": "black-widow",
+   "partner_id": "hawkeye",
+   "effect": "Landing hits with Red Room Rifle builds Focus. At three stacks, enter a Focused state where the next bullet gains the Hunter's Sight effect, granting Damage Boost and pierce effects."
+  },
+  {
+   "name": "Burning Bullets",
+   "anchor_id": "black-widow",
+   "partner_id": "phoenix",
+   "effect": "Activation grants the Red Room Rifle a Fire Rate Boost. Additionally, the Plasma Cannon projectile becomes a hitscan laser that no longer requires charging."
+  },
+  {
+   "name": "Blade of Khonshu",
+   "anchor_id": "blade",
+   "partner_id": "moon-knight",
+   "effect": "Perform a heavy forward cleave with the Ancestral Sword while performing a short dash. At the end of the dash, swiftly slash four times, each strike sending a Darkmoon Blade forward. When a Darkmoon Blade hits an enemy, it bounces to nearby targets."
+  },
+  {
+   "name": "Bleed For Battle",
+   "anchor_id": "blade",
+   "partner_id": "captain-america",
+   "effect": "For every set amount of damage taken, Blade builds a stack of Bloodline Awakening."
+  },
+  {
+   "name": "Voltaic Union",
+   "anchor_id": "captain-america",
+   "partner_id": "thor",
+   "effect": "Modify Sentinel Strike into a Lightning Shield projectile. After landing two hits, Captain America launches the piercing Lightning Shield four times."
+  },
+  {
+   "name": "Stars Aligned",
+   "anchor_id": "captain-america",
+   "partner_id": "winter-soldier",
+   "effect": "Captain America can leap directly to a teammate, providing Bonus Health to both himself and the ally, while redirecting a portion of their incoming damage to himself."
+  },
+  {
+   "name": "Oblivion Shroud",
+   "anchor_id": "cloak-and-dagger",
+   "partner_id": "the-hood",
+   "effect": "Veil of Lightforce and Terror Cape are warped by hellfire energy, changing into Twilight Veil and Void Veil while retaining their original effects. After traveling a set distance, the veils halt in place. Enemy damage passing through the Twilight Veil is weakened, while enemy healing passing through the Void Veil suffers Healing Reduction."
+  },
+  {
+   "name": "Frozen Haven",
+   "anchor_id": "cloak-and-dagger",
+   "partner_id": "luna-snow",
+   "effect": "Channel frost energy outward to encase yourself in an absolute block of ice. This offers great protection, but Freezes you in place. While frozen, you can be healed and emit a weak healing aura to nearby allies."
+  },
+  {
+   "name": "Slim And Red",
+   "anchor_id": "cyclops",
+   "partner_id": "phoenix",
+   "effect": "Hitting an enemy with Ricochet Force summons the Phoenix Force to ignite them, causing continuous burn damage over a set duration. Hitting an ignited target with Optic Blast or Concussive Beam instantly triggers a percentage of the remaining burn damage as a single burst."
+  },
+  {
+   "name": "Kinetic Kin",
+   "anchor_id": "cyclops",
+   "partner_id": "gambit",
+   "effect": "Release stored kinetic energy to enter an enhanced state for a duration. While active, Cyclops gains significantly increased movement speed and jump height."
+  },
+  {
+   "name": "Comprehensive Defense",
+   "anchor_id": "daredevil",
+   "partner_id": "iron-fist",
+   "effect": "Objection! is enhanced. Whirling billy clubs now damage all enemies in range while deflecting Projectiles from all directions. Successfully deflecting attacks recovers Fury."
+  },
+  {
+   "name": "Devilish Affair",
+   "anchor_id": "daredevil",
+   "partner_id": "black-widow",
+   "effect": "Swings Devil's Chain in a criss-cross pattern, dealing damage to enemies in front and inflicting a Slow."
+  },
+  {
+   "name": "\"Hel-Yeah, Honey\"",
+   "anchor_id": "deadpool",
+   "partner_id": "hela",
+   "effect": "Receive upgrades from Hel, allowing the Desert Eagles or Katanas to be upgraded one additional time. Hel-Yeah Desert Eagles: Duelist and Vanguard gain pierce, and the thought bubbles transform into homing death-rattle bubbles. Strategist death-rattle bubbles also home in on allies, exploding to provide healing. Hel-Yeah Katanas: Every strike injects undead energy into the enemy. Hitting an enemy three times with the Katanas detonates the energy, dealing percentage-based true damage scaling off their max Health."
+  },
+  {
+   "name": "Gumbo Chimichangas",
+   "anchor_id": "deadpool",
+   "partner_id": "gambit",
+   "effect": "Activate for kinetic energy, propelling Deadpool in a forward leap. Upon landing, he scatters a ring of kinetically charged chimichangas that deal damage to enemies."
+  },
+  {
+   "name": "Primal Punishment",
+   "anchor_id": "devil-dinosaur",
+   "partner_id": "the-punisher",
+   "effect": "Adds a new ability. Upon activation, Primal Bite is replaced. Devil Dinosaur gains two magnetic cannons that can be fired forward; the cannonballs detonate when hitting enemies or the environment, applying Bleed."
+  },
+  {
+   "name": "Surf & Turf",
+   "anchor_id": "devil-dinosaur",
+   "partner_id": "jeff-the-land-shark",
+   "effect": "Impact Beam is replaced by a frontal water spray. This stream damages enemies while providing healing to teammates."
+  },
+  {
+   "name": "Gamma Maelstrom",
+   "anchor_id": "doctor-strange",
+   "partner_id": "hulk",
+   "effect": "Upgrade Maelstrom of Madness to Gamma Maelstrom. This drastically boosts energy charge rates and removes the Anti-Heal curse."
+  },
+  {
+   "name": "Psionic Vortex",
+   "anchor_id": "doctor-strange",
+   "partner_id": "invisible-woman",
+   "effect": "Upgrade Maelstrom of Madness to Psionic Vortex. Enemies caught in are Launched toward you. Shield of the Seraphim also gains increased shield value. {{Control Effect"
+  },
+  {
+   "name": "Prehistoric Trap",
+   "anchor_id": "elsa-bloodstone",
+   "partner_id": "devil-dinosaur",
+   "effect": "After deploying the Smoky Snare trap, Diablo will monitor the area. If enemies approach, Diablo Immobilizes and damages them. He also releases a lethal gas, causing continuous area damage. {{Control Effect"
+  },
+  {
+   "name": "Loudmouth Mercs",
+   "anchor_id": "elsa-bloodstone",
+   "partner_id": "deadpool",
+   "effect": "Living Bullet changes to special rounds that Taunt targets with Deadpool's chatter, while Slowing, and damaging nearby enemies over time. After a timer, the bullet auto-recalls, healing Elsa based on the damage dealt while adding one extra gauge block to her Inherited Instinct passive cap."
+  },
+  {
+   "name": "Spirit Breaker",
+   "anchor_id": "emma-frost",
+   "partner_id": "mantis",
+   "effect": "Damaging an enemy's sentience directly converts that damage into Bonus Health."
+  },
+  {
+   "name": "Iced Out Diamond",
+   "anchor_id": "emma-frost",
+   "partner_id": "luna-snow",
+   "effect": "Project ice energy forward, dealing damage and slowing enemies. In diamond form, condense frost into an Absolute Zero Diamond barrier that blocks enemy attacks and movement."
+  },
+  {
+   "name": "Favorable Odds",
+   "anchor_id": "gambit",
+   "partner_id": "magneto",
+   "effect": "Throw two magnetic playing cards forward. Upon hitting the environment or a character, the two cards magnetically repel and unfurl, spinning in place for a duration. They heal allies they hit, while damaging and Launching enemies. {{Control Effect"
+  },
+  {
+   "name": "Sparkling Staff",
+   "anchor_id": "gambit",
+   "partner_id": "jubilee",
+   "effect": "Twirl your firework-energy enhanced bo staff. The radiating firework sparks provide healing to nearby allies. Concurrently, the staff deals damage to close-range enemies, and the rapid spinning blocks incoming damage from most projectiles."
+  },
+  {
+   "name": "Ragnarök",
+   "anchor_id": "gorr",
+   "partner_id": "hela",
+   "effect": "Gain a new ability to morph the All-Black into a scythe and execute a sweeping strike, damaging and briefly Grounding nearby enemies. The weapon stays in scythe form for a short duration. {{Control Effect"
+  },
+  {
+   "name": "Hive Mind",
+   "anchor_id": "gorr",
+   "partner_id": "venom",
+   "effect": "Gain a new ability to fire a Symbiote Claw forward, dealing piercing damage to enemies in its path. Upon reaching max distance, it retracts, Launching caught enemies toward Gorr. {{Control Effect"
+  },
+  {
+   "name": "Wild Wall",
+   "anchor_id": "groot",
+   "partner_id": "mantis",
+   "effect": "Summon a Wild Wall that provides Continuous Healing and Bonus Health to allies within its range."
+  },
+  {
+   "name": "Bubble Buddies",
+   "anchor_id": "groot",
+   "partner_id": "jeff-the-land-shark",
+   "effect": "Retreat inside a Bubble Shield to enter an Invincible state, granting self-targeted Continuous Healing."
+  },
+  {
+   "name": "Senbonzakura Strike",
+   "anchor_id": "hawkeye",
+   "partner_id": "psylocke",
+   "effect": "Upgrade Blast Arrow to Psionic Arrow. While drawn, Hawkeye can continuously bank extra Psionic Arrows. Releasing the bowstring rapidly fires all accumulated arrows forward in sequence."
+  },
+  {
+   "name": "Moonlit Slash",
+   "anchor_id": "hawkeye",
+   "partner_id": "cloak-and-dagger",
+   "effect": "Upgrade Crescent Slash to Moonlit Slash, projecting a radiant slash outward. It heals and boosts healing for allies, while damaging enemies and applying Vulnerability."
+  },
+  {
+   "name": "Hel Tendrils",
+   "anchor_id": "hela",
+   "partner_id": "venom",
+   "effect": "Replace Soul Drainer with Hel Tendrils. Upon hit, tendrils pull nearby enemies toward the impact point and links them, Slowing enemies that try to escape. {{Control Effect"
+  },
+  {
+   "name": "Deep Wrath",
+   "anchor_id": "hela",
+   "partner_id": "namor",
+   "effect": "Whenever Hela participates in a KO, an Undead Monstro spawns at the fallen enemy's position. While an Undead Monstro is present, casting Piercing Night will command the Monstro to spit a Nightsword Thorn at the nearest enemy."
+  },
+  {
+   "name": "Savage Slam",
+   "anchor_id": "hulk",
+   "partner_id": "captain-america",
+   "effect": "Leap high and smash the ground, dealing damage to enemies and reducing the cooldowns of other abilities based on remaining Health."
+  },
+  {
+   "name": "Gamma Fastball",
+   "anchor_id": "hulk",
+   "partner_id": "wolverine",
+   "effect": "Enter a Furious state upon activation, gaining Speed Boost and Attack Speed for a duration. Also unlocks the Scars of Rage ability, granting Unstoppable for a period when Health drops to a certain threshold."
+  },
+  {
+   "name": "Fiery Sparks",
+   "anchor_id": "human-torch",
+   "partner_id": "jubilee",
+   "effect": "Passively detect enemies in the immediate vicinity and launch tracking Firework Sparks to chip away their health."
+  },
+  {
+   "name": "Storming Ignition",
+   "anchor_id": "human-torch",
+   "partner_id": "storm",
+   "effect": "Unleash a storm-driven blaze of fire forward, generating a persistent Fire Vortex upon impact that continuously damages and pulls in enemies."
+  },
+  {
+   "name": "United Siblings",
+   "anchor_id": "invisible-woman",
+   "partner_id": "human-torch",
+   "effect": "Generate a Flame Shield for a targeted ally that blocks incoming damage while providing a Continuous Healing aura to everyone nearby. Projectiles from teammates shot through the Flame Shield receive a Damage Boost. Enemies that pass though the shield are Slowed."
+  },
+  {
+   "name": "First Family",
+   "anchor_id": "invisible-woman",
+   "partner_id": "mister-fantastic",
+   "effect": "Invisible Woman and surrounding allies enter Invisible state, gaining healing and a Speed Boost. The effect ends if they take damage or the duration expires. Disengaging from combat for a duration will reenter the Invisible state."
+  },
+  {
+   "name": "Iron & Stone",
+   "anchor_id": "iron-fist",
+   "partner_id": "the-thing",
+   "effect": "Unleash a powerful uppercut to Launch Up enemies; can be followed up with a sweeping kick after release. {{Control Effect"
+  },
+  {
+   "name": "Kumiho Palm",
+   "anchor_id": "iron-fist",
+   "partner_id": "white-fox",
+   "effect": "Hitting an enemy with Yat Jee Chung Kuen provides a burst of healing to nearby allies."
+  },
+  {
+   "name": "Gamma Charge",
+   "anchor_id": "iron-man",
+   "partner_id": "hulk",
+   "effect": "Upgrade Armor Overdrive to Gamma Overdrive. In this state, Iron Man gains a Gamma Shield and can fire significantly stronger Repulsor Blasts and Unibeams."
+  },
+  {
+   "name": "Thunder Overdrive",
+   "anchor_id": "iron-man",
+   "partner_id": "thor",
+   "effect": "Enhance Unibeam both in and out of Armor Overdrive. When fired, a ring of volatile lightning energy forms, dealing bonus damage to enemies caught near the beam's edge."
+  },
+  {
+   "name": "Guardian of the Deep",
+   "anchor_id": "jeff-the-land-shark",
+   "partner_id": "venom",
+   "effect": "Shoot out healing tendrils; linked allies receive Continuous Healing, and excess healing is converted into Bonus Health."
+  },
+  {
+   "name": "Mr. Pool's Interdimensional Toy Box",
+   "anchor_id": "jeff-the-land-shark",
+   "partner_id": "deadpool",
+   "effect": "Gain a new ability to spit out a Deadpool Plushie. The plushie continuously Taunts nearby enemies while spraying a healing mist onto surrounding allies."
+  },
+  {
+   "name": "Hellfire Sparks",
+   "anchor_id": "jubilee",
+   "partner_id": "the-hood",
+   "effect": "When Attack Speed is enhanced, Energy Plasmoids transform into a hitscan attack that grants self-healing on hit and is capable of dealing critical hits."
+  },
+  {
+   "name": "Vampiric Kin",
+   "anchor_id": "jubilee",
+   "partner_id": "blade",
+   "effect": "Deploy a Vampiric Field that applies a Continous Healing effect to nearby allies. Allies standing within the field gain Life Steal when attacking enemies."
+  },
+  {
+   "name": "Villain's Illusion",
+   "anchor_id": "loki",
+   "partner_id": "hela",
+   "effect": "Gain a new ability to target fallen heroes (friend or foe), letting Loki assume their form for a set time (cannot cast their Ultimate Ability)."
+  },
+  {
+   "name": "Vibrant Vitality",
+   "anchor_id": "loki",
+   "partner_id": "mantis",
+   "effect": "Regeneration Domain provides a Damage Boost effect to allies within range; the Runestone triggers a psychic catalysis, expanding the domain's radius."
+  },
+  {
+   "name": "Atlas Bond",
+   "anchor_id": "luna-snow",
+   "partner_id": "white-fox",
+   "effect": "Unleash a spirit fox forward that Charms enemies while healing any allies in its path. {{Control Effect"
+  },
+  {
+   "name": "Duality Dance",
+   "anchor_id": "luna-snow",
+   "partner_id": "adam-warlock",
+   "effect": "Cast Soul Bond to tether all characters within range. Attacking tethered enemies or healing linked allies restores your Health."
+  },
+  {
+   "name": "Chain of Cyttorak",
+   "anchor_id": "magik",
+   "partner_id": "doctor-strange",
+   "effect": "Chain of Cyttorak can tether two enemies simultaneously, dragging both targets to the same location. {{Control Effect"
+  },
+  {
+   "name": "Void Pentagram",
+   "anchor_id": "magik",
+   "partner_id": "the-hood",
+   "effect": "Casting Stepping Discs within a Void Magic Circle refunds energy, and each use of Stepping Discs summons a Limbo Demon."
+  },
+  {
+   "name": "Metallic Chaos",
+   "anchor_id": "magneto",
+   "partner_id": "scarlet-witch",
+   "effect": "Swing a colossal Chaos Greatsword forward to inflict damage."
+  },
+  {
+   "name": "Magnetic Resonance",
+   "anchor_id": "magneto",
+   "partner_id": "emma-frost",
+   "effect": "Cast a magnetic projection that mimics Magneto's movement and ability casts perfectly from the enemy's perspective."
+  },
+  {
+   "name": "Star Blossom",
+   "anchor_id": "mantis",
+   "partner_id": "star-lord",
+   "effect": "Recasting Healing Flower on a teammate with the effect enhances and spreads the healing aura."
+  },
+  {
+   "name": "Vitality Pact",
+   "anchor_id": "mantis",
+   "partner_id": "adam-warlock",
+   "effect": "Upon defeat, Mantis can freely move as a soul, healing nearby allies, and reforge her body at a chosen spot. After using Natural Anger, the effect of Nature's Favor is enhanced, increasing the amount of healing provided."
+  },
+  {
+   "name": "Fantastic Amplifier",
+   "anchor_id": "mister-fantastic",
+   "partner_id": "rocket-raccoon",
+   "effect": "Equips the Fantastic Amplifier. Mister Fantastic's maximum Elasticity is increased, and he can actively enter Inflation State."
+  },
+  {
+   "name": "Clobberin' Research Dept.",
+   "anchor_id": "mister-fantastic",
+   "partner_id": "the-thing",
+   "effect": "Toggle Ability. In brawler stance, Stretch Punch becomes a charged ability, firing a forward Brawling Punch. Hitting an enemy grants Bonus Health scaling with damage."
+  },
+  {
+   "name": "Luminous Moon",
+   "anchor_id": "moon-knight",
+   "partner_id": "cloak-and-dagger",
+   "effect": "Enter Phased state and dash forward. Upon concluding, emit a Light Energy Healing Wave that heals Moon Knight and nearby allies."
+  },
+  {
+   "name": "Blood Moon",
+   "anchor_id": "moon-knight",
+   "partner_id": "elsa-bloodstone",
+   "effect": "Deploy an Ankh Trap. Upon triggering, an Ankh materializes at the location, while summoning a single Talon of Khonshu to Launch enemies toward the trap's center. {{Control Effect"
+  },
+  {
+   "name": "Gamma Monstro",
+   "anchor_id": "namor",
+   "partner_id": "hulk",
+   "effect": "Summon an extra Gamma Monstro that continuously damages the nearest enemy. Upon landing critical hits, the Gamma Monstro gains increased Attack Speed. Hitting an enemy with Wrath of the Seven Seas prompts it to fire a powerful beam."
+  },
+  {
+   "name": "Chilling Charisma",
+   "anchor_id": "namor",
+   "partner_id": "luna-snow",
+   "effect": "Gain a new ability to summon a Frost Tide forward. The wave damages, Pushes Back, and inflicts a Slow on all enemies hit. Additionally, Monstro Spawns are replaced by Frozen Spawns, which apply a Slow to enemies they hit. {{Control Effect"
+  },
+  {
+   "name": "Vibranium Mech",
+   "anchor_id": "peni-parker",
+   "partner_id": "black-panther",
+   "effect": "Upon activation, deploy a frontal Vibranium Shield while Cyber-Web Cluster gains an Attack Speed Boost for a set duration."
+  },
+  {
+   "name": "Rocket Network",
+   "anchor_id": "peni-parker",
+   "partner_id": "rocket-raccoon",
+   "effect": "Deploy an Armored Spider-Nest that periodically drops Spider-Drones and Armor Packs that grant Bonus Health."
+  },
+  {
+   "name": "Circle of Life",
+   "anchor_id": "phoenix",
+   "partner_id": "hela",
+   "effect": "Psionic Detonation is replaced by Phoenix Netherfire, applying a Telekinetic Mark to the targeted location. Upon hitting, it triggers an initial small explosion that briefly Stuns enemies, followed by two larger explosions that apply a Healing Reduction effect. Every single blast inflicts Sparks onto the enemies. {{Control Effect"
+  },
+  {
+   "name": "Telekinetic Beatdown",
+   "anchor_id": "phoenix",
+   "partner_id": "rogue",
+   "effect": "Fire a telekinetic shockwave forward. If it lands, the Phoenix Force rushes the enemy and delivers a powerful punch. If there are other targets nearby, the Phoenix Force rapidly blinks between them to strike them as well, inflicting a Spark on each victim while healing Phoenix."
+  },
+  {
+   "name": "Mental Projection",
+   "anchor_id": "psylocke",
+   "partner_id": "emma-frost",
+   "effect": "Create an illusory projection that automatically dashes forward to use Psi-Blade Dash, while Psylocke enters Stealth. If Psylocke attacks, the illusion mimics her strikes."
+  },
+  {
+   "name": "Light & Dark Darts",
+   "anchor_id": "psylocke",
+   "partner_id": "cloak-and-dagger",
+   "effect": "Unleash a ring of Light Darts in all directions that damage enemies and restore Psylocke's Health upon impact, leaving behind a Shadow Domain. Staying inside the domain for a short time will re-enter Stealth."
+  },
+  {
+   "name": "Mammalian Bond",
+   "anchor_id": "rocket-raccoon",
+   "partner_id": "squirrel-girl",
+   "effect": "Tosses out a scattered batch of augmented Vitality Acorns. Acorns that hit the floor can be collected. Whether struck directly or picked up, teammates receive a burst of healing and global cooldown reduction."
+  },
+  {
+   "name": "Planet X Pals",
+   "anchor_id": "rocket-raccoon",
+   "partner_id": "groot",
+   "effect": "Converts Bombard Mode to launch Thorny Spores. Upon impact, they deal continuous damage to enemies within the radius while healing and granting Bonus Health to allies."
+  },
+  {
+   "name": "Mr. & Mrs. X",
+   "anchor_id": "rogue",
+   "partner_id": "gambit",
+   "effect": "After activation, every attack triggers a kinetic explosion, dealing area damage to surrounding enemies while simultaneously healing nearby allies."
+  },
+  {
+   "name": "Explosive Entanglement",
+   "anchor_id": "rogue",
+   "partner_id": "magneto",
+   "effect": "Defensive Stance is fortified. Activating the ability expands a magnetic field, drastically boosting the Damage Reduction ratio of Defensive Stance. Furthermore, all damage absorbed by the field is converted directly into damage for Southern Brawl."
+  },
+  {
+   "name": "Sorcerers Supreme",
+   "anchor_id": "scarlet-witch",
+   "partner_id": "doctor-strange",
+   "effect": "Cooldown-based ability. Chthonian Burst is replaced with Mystic Burst. Hold down the attack button to unleash a rapid, relentless salvo of magical missiles in the target direction."
+  },
+  {
+   "name": "Hex Fireworks",
+   "anchor_id": "scarlet-witch",
+   "partner_id": "jubilee",
+   "effect": "Infuse firework energy into the Dark Seal forcefield, turning it into a Plasmoid Seal, allowing for a secondary blast. After expanding the Plasmoid Seal, pressing the {{#switch: {{{p|}}} | PC = E | PS5 = | Xbox = |}} key again while it persists will detonate the fireworks, dealing damage and inflicting Vulnerability."
+  },
+  {
+   "name": "Symbiote Bond",
+   "anchor_id": "spider-man",
+   "partner_id": "venom",
+   "effect": "Venom shares a part of his symbiote with Spider-Man, activating their symbiote abilities. Spider-Man can convert the symbiotes into explosive spikes that inflict harm on nearby enemies and relentlessly drive them back. {{Control Effect"
+  },
+  {
+   "name": "Parker Power-Up",
+   "anchor_id": "spider-man",
+   "partner_id": "peni-parker",
+   "effect": "Peni Parker whips up a Sticky Spider-Bomb for Spider-Man! Prime it, then toss it before the timer's up for a blast that damages nearby enemies and attaches a Spider-Tracer to them. If not thrown in time, it explodes on Spider-Man, recharging all Web-Cluster shots."
+  },
+  {
+   "name": "Squirrel Missile",
+   "anchor_id": "squirrel-girl",
+   "partner_id": "iron-man",
+   "effect": "Squirrel Girl gains the Squirrel Missile ability. She directs a squirrel to ride Iron Man's nanotech glove as a homing missile. Upon hit, the squirrel flees just before a fiery explosion."
+  },
+  {
+   "name": "ESU Alumnus",
+   "anchor_id": "squirrel-girl",
+   "partner_id": "spider-man",
+   "effect": "Spider-Man gives Squirrel Girl a web bomb. She can launch it to unleash an explosion upon contact with the environment or an enemy, briefly Slowing and damaging enemies caught in the blast."
+  },
+  {
+   "name": "Flora Munitions",
+   "anchor_id": "star-lord",
+   "partner_id": "groot",
+   "effect": "Gain a new ability to toss Twisted Thorn Seeds forward. Upon landing, they rapidly Sprout and take root, generating Thorn Snares around the area. Enemies stepping on a snare take damage and suffer a Root effect. {{Control Effect"
+  },
+  {
+   "name": "Star-Soul",
+   "anchor_id": "star-lord",
+   "partner_id": "adam-warlock",
+   "effect": "Gain a new ability to place a Telekinetic Beacon. You can teleport back to the location where the beacon is deployed from anywhere on the map. Upon defeat, Star-Lord will cocoon and respawn at the Telekinetic Beacon's coordinates."
+  },
+  {
+   "name": "Gods of Thunder",
+   "anchor_id": "storm",
+   "partner_id": "thor",
+   "effect": "Upgrade Wind Blade into a hitscan beam that detonates upon striking a target."
+  },
+  {
+   "name": "Jaws of Fate",
+   "anchor_id": "storm",
+   "partner_id": "jeff-the-land-shark",
+   "effect": "Unleash a torrential downpour that continuously heals both herself and her teammates."
+  },
+  {
+   "name": "Chaos Collision",
+   "anchor_id": "the-hood",
+   "partner_id": "scarlet-witch",
+   "effect": "Gain a new ability. Create an arcane zone that continuously damages enemies and applies stacking Damage and Healing Reduction. Reactivate to teleport to the zone's center."
+  },
+  {
+   "name": "New Moon's Shadow",
+   "anchor_id": "the-hood",
+   "partner_id": "moon-knight",
+   "effect": "Enhances Abyssal Veil into a Lunar Barrier that blocks projectiles. Upon breaking, it detonates, damaging enemies and applying Damage and Healing Reduction. Enemies passing through take damage and are briefly Blinded."
+  },
+  {
+   "name": "Bestial Hunt",
+   "anchor_id": "the-punisher",
+   "partner_id": "daredevil",
+   "effect": "Shoot piercing bullets that carry a Damage Boost effect."
+  },
+  {
+   "name": "Ammo Overload",
+   "anchor_id": "the-punisher",
+   "partner_id": "rocket-raccoon",
+   "effect": "Throw an Ammo Overload Device in the target direction. Upon entering the device's range, receive Faster Firing."
+  },
+  {
+   "name": "Two-In-One",
+   "anchor_id": "the-thing",
+   "partner_id": "human-torch",
+   "effect": "Enter an enhanced state upon activation. For the duration, The Thing's fists are violently engulfed in flames. Every Rocky Jab deals splash damage, and every Stone Haymaker creates an explosion, dealing damage in a frontal cone."
+  },
+  {
+   "name": "Unbreakable Forces",
+   "anchor_id": "the-thing",
+   "partner_id": "invisible-woman",
+   "effect": "Generate a layer of Psionic Armor upon activation, granting Bonus Health scaling off currently missing Health."
+  },
+  {
+   "name": "Ragnarok Rebirth",
+   "anchor_id": "thor",
+   "partner_id": "hela",
+   "effect": "Receiving fatal damage prevents immediate defeat. Thor gains a decaying pool of Bonus Health. If he participates in a KO during this time, he resurrects and recovers a small amount of Health."
+  },
+  {
+   "name": "Divine Armory",
+   "anchor_id": "thor",
+   "partner_id": "angela",
+   "effect": "Hurl a Thunder Spear that restores Thorforce for each enemy struck. Afterward, Thor can leap to the spear's explosion point, dealing a second wave of damage to all enemies within range."
+  },
+  {
+   "name": "Stark Protocol",
+   "anchor_id": "ultron",
+   "partner_id": "iron-man",
+   "effect": "Upgrade Encephalo-Ray to Nano-Ray, firing multiple damaging nano-projectiles forward."
+  },
+  {
+   "name": "SP//dr Sync",
+   "anchor_id": "ultron",
+   "partner_id": "peni-parker",
+   "effect": "Apply Imperative: Patch to all allies."
+  },
+  {
+   "name": "Blood Leech",
+   "anchor_id": "venom",
+   "partner_id": "blade",
+   "effect": "Cellular Corrosion new effect: while tethered to enemies, continuously siphon health from every linked target, restoring Venom's Health."
+  },
+  {
+   "name": "Abyssal Flames",
+   "anchor_id": "venom",
+   "partner_id": "phoenix",
+   "effect": "Ignites the symbiote with Phoenix Flames for a duration, replacing Dark Predation with a sweeping Avian Claw frontal slash."
+  },
+  {
+   "name": "Lucky Loan",
+   "anchor_id": "white-fox",
+   "partner_id": "black-cat",
+   "effect": "White Fox receives an Orb of Life from Black Cat. Upon use, it recovers Spirit Tail energy and converts life energy into Nine-Tailed Aura that shoots out in all directions. This automatically tracks nearby allies and enemies, granting Speed and Healing to allies while damaging and Slowing enemies."
+  },
+  {
+   "name": "Psionic Fox",
+   "anchor_id": "white-fox",
+   "partner_id": "psylocke",
+   "effect": "Activating Fox Form Awakening no longer consumes Spirit Tail energy, and grants the maximum possible duration immediately upon use."
+  },
+  {
+   "name": "Timeless Veterans",
+   "anchor_id": "winter-soldier",
+   "partner_id": "the-punisher",
+   "effect": "Unlocks the Burst Spike ability. Using the bionic arm emits forward electricity, dealing damage and Knocking Back enemies. {{Control Effect"
+  },
+  {
+   "name": "Expert Instinct",
+   "anchor_id": "winter-soldier",
+   "partner_id": "elsa-bloodstone",
+   "effect": "Securing or participating in a KO grants a stack of Culling Instinct. Each stack reduces the cooldowns of Winter Soldier's other abilities. All stacks are lost upon defeat."
+  },
+  {
+   "name": "Blast Slash",
+   "anchor_id": "wolverine",
+   "partner_id": "cyclops",
+   "effect": "Activation extends the attack range of Savage Claw and Berserk Claw Strike. Vicious Rampage is replaced with Kinetic Claws, granting a brief forward lunge that unleashes a flurry of slashes around."
+  },
+  {
+   "name": "Pair of Threes",
+   "anchor_id": "wolverine",
+   "partner_id": "gambit",
+   "effect": "Upon activation, Wolverine receives Kinetic Enhancement, gaining increased Movement Speed and a Jump Boost. Attacking enemies applies Kinetic Particles that detonate after a short delay for bonus damage. The effect lasts for duration."
+  }
+ ]
+}

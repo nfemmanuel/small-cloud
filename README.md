@@ -36,4 +36,23 @@ As of 2026-12-11, `rivals` and `probe` are locked down on AWS; `video` is not.
 
 `python scripts/share.py add rivals "Ana" --claim` makes a link that locks to the first device that opens it (a button press, so link previews don't use it up). It's a step toward passkeys: it stops a link leaked afterwards, but not someone who opens it first.
 
-Known gaps: DNS lookups still resolve from a locked tool; a video URL already issued keeps working for up to 2 hours after revoke; the tool's code runs with the same AWS role as the access check.
+Known gaps (standalone tools): DNS lookups still resolve from a locked tool; a video URL already issued keeps working for up to 2 hours after revoke; the tool's code runs with the same AWS role as the access check.
+
+## Apps behind the gateway
+
+A builder writes one function and the platform does the rest. No AWS code, no access checks.
+
+```python
+def handle(request):          # {"viewer": "Ana", "form": {...}}
+    return f"<h1>Hi {request['viewer']}</h1>"      # escape anything a person typed
+```
+
+```
+python scripts/sc.py up                                   # the gateway (once)
+python scripts/sc.py deploy comp                          # apps/comp
+python scripts/share.py add comp "Ana" --claim --days 7   # Ana's link: her device only, one week
+python scripts/sc.py log                                  # who opened what
+```
+
+How a visit works: the gateway checks the link, then runs the app and returns its HTML. The app has no public address, no internet, no permission to read the grants table, never sees the token, and its page can't run scripts. `apps/nosy` tries to break this and reports "blocked".
+

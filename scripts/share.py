@@ -3,15 +3,18 @@
 Usage (from repo root):
   python scripts/share.py add rivals "Ana"      prints Ana's personal link
   python scripts/share.py add rivals "Ana" --claim   link locks to the first device that opens it
+  python scripts/share.py add comp "Ana" --days 7     link stops working after 7 days
   python scripts/share.py revoke rivals "Ana"   Ana's link stops working at once
   python scripts/share.py list rivals
 Only a hash of each link's token is stored, so the table never holds a working link.
 """
 import hashlib
 import json
+import os
 import secrets
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 TABLE, PROFILE = "small-cloud-grants", "school"
@@ -29,6 +32,13 @@ def grants(tool):
     return [i for i in items if i["tool"]["S"] == tool]
 
 
+def expiry():
+    if "--days" not in sys.argv:
+        return {}
+    days = float(sys.argv[sys.argv.index("--days") + 1])
+    return {"expires": {"N": str(int(time.time() + days * 86400))}}
+
+
 cmd, tool = sys.argv[1], sys.argv[2]
 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 if cmd == "add":
@@ -36,8 +46,12 @@ if cmd == "add":
     aws("dynamodb", "put-item", "--table-name", TABLE, "--item", json.dumps({
         "token_hash": {"S": hashlib.sha256(token.encode()).hexdigest()},
         "tool": {"S": tool}, "name": {"S": name}, "created": {"S": now},
-        **({"claim": {"BOOL": True}} if "--claim" in sys.argv else {})}))
-    url = aws("lambda", "get-function-url-config", "--function-name", f"small-cloud-{tool}")["FunctionUrl"]
+        **({"claim": {"BOOL": True}} if "--claim" in sys.argv else {}),
+        **expiry()}))
+    if os.path.isdir(f"apps/{tool}"):  # apps live behind the gateway, at <gateway>/<app>
+        url = aws("lambda", "get-function-url-config", "--function-name", "small-cloud-gateway")["FunctionUrl"] + tool
+    else:
+        url = aws("lambda", "get-function-url-config", "--function-name", f"small-cloud-{tool}")["FunctionUrl"]
     print(f"{name}'s link: {url}?t={token}")
 elif cmd == "revoke":
     name = sys.argv[3]
