@@ -53,7 +53,10 @@ if not role:
 role_arn = role["Role"]["Arn"]
 
 # 3. Zip the tool folder and create or update the function.
-zip_path = shutil.make_archive(f"{tempfile.gettempdir()}/{fn}", "zip", f"tools/{a.tool}")
+build = tempfile.mkdtemp()
+shutil.copytree(f"tools/{a.tool}", build, dirs_exist_ok=True)
+shutil.copytree("shared", build, dirs_exist_ok=True)  # the access check every tool imports
+zip_path = shutil.make_archive(f"{tempfile.gettempdir()}/{fn}", "zip", build)
 if aws("lambda", "get-function", "--function-name", fn, ok_fail=True):
     aws("lambda", "update-function-code", "--function-name", fn, "--zip-file", f"fileb://{zip_path}")
     if a.env:

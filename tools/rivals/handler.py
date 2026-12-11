@@ -5,12 +5,12 @@ in the grants table. No grant, or a revoked one, gets a "no access" page. A vali
 grant gets the tool: pick up to six heroes, see the role balance and the team-ups
 that are active between them. Nothing is saved.
 """
-import hashlib
 import html
 import json
 import os
 
 import boto3  # package-provided: AWS SDK, already installed in the Lambda runtime
+from gate import HEADERS, find_grant  # ours: shared/gate.py
 
 TABLE = boto3.resource("dynamodb").Table(os.environ["GRANTS_TABLE"])
 HEROES = json.load(open("heroes.json"))["rows"]
@@ -21,7 +21,7 @@ NAMES = {h["id"]: h["name"] for h in HEROES}
 def page(body, status=200):
     return {
         "statusCode": status,
-        "headers": {"Content-Type": "text/html; charset=utf-8"},
+        "headers": HEADERS,
         "body": "<!doctype html><meta name=viewport content='width=device-width'>"
         "<title>Team comp checker</title>"
         "<body style='font-family:sans-serif;max-width:640px;margin:2em auto;padding:0 1em'>"
@@ -33,8 +33,8 @@ def lambda_handler(event, context):
     # Function URLs give repeated query keys as one comma-joined string: h=a,b,c
     params = event.get("queryStringParameters") or {}
     token = params.get("t", "")
-    grant = TABLE.get_item(Key={"token_hash": hashlib.sha256(token.encode()).hexdigest()}).get("Item")
-    if not grant or grant.get("revoked"):
+    grant = find_grant(TABLE, token)
+    if not grant:
         return page("<h1>No access</h1><p>This link doesn't work, or access was taken away. "
                     "Ask the person who sent it for a new one.</p>", 403)
 
@@ -47,7 +47,9 @@ def lambda_handler(event, context):
     active = [u for u in TEAM_UPS if u["anchor_id"] in picked and u["partner_id"] in picked]
 
     out = [f"<h1>Team comp checker</h1><p>Shared with {html.escape(grant['name'])}. "
-           "Pick up to six heroes and press Check.</p><form>",
+           "Pick up to six heroes and press Check.</p>"
+           "<p><small>This tool sees your name on this link and the heroes you tick, and saves neither. "
+           "Only people who were given their own link can open it.</small></p><form>",
            f"<input type=hidden name=t value='{html.escape(token)}'>"]
     for role in ("Vanguard", "Duelist", "Strategist"):
         out.append(f"<h3>{role}</h3>")

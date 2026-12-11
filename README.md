@@ -17,4 +17,21 @@ python scripts/share.py list rivals          # who has access
 
 `tools/rivals/` is a read-only Marvel Rivals team-comp checker (pick heroes, see role balance and active team-ups). The function hashes the link's token and checks it against the `small-cloud-grants` DynamoDB table on every request, so a missing, unknown or revoked link gets a 403 "no access" page. Only token hashes are stored.
 
-Sprint 1 shortcuts, to revisit in Sprint 2: a link alone proves identity (no passkey yet), and one function both checks access and runs the tool. Hosted tools can still reach the internet.
+Sprint 1 shortcuts, to revisit: a link alone proves identity (no passkey yet), and one function both checks access and runs the tool. Hosted tools can reach the internet unless locked down (below).
+
+## Sprint 2
+
+`shared/gate.py` is the one access check every tool uses. A link now works only for the tool it was made for.
+
+```
+python -m unittest discover tests -v         # hostile cases, offline
+python scripts/deploy.py probe               # a tool that tries to reach the internet
+python scripts/share.py add probe "me"       # open this link: both lines say REACHED
+python scripts/lockdown.py probe             # reload the link: both lines should say blocked
+python scripts/lockdown.py probe --undo
+python scripts/check_live.py                 # live check of rivals and probe
+```
+
+As of 2026-12-11, `rivals` and `probe` are locked down on AWS; `video` is not.
+
+Known gaps: DNS lookups still resolve from a locked tool; a video URL already issued keeps working for up to 2 hours after revoke; the tool's code runs with the same AWS role as the access check.
