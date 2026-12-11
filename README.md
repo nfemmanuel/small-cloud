@@ -81,6 +81,10 @@ After the access checks pass, the gateway fetches each declared URL and gives th
 
 Limits: the "why" is the builder's own words; only the site name is enforced. Secrets are tested offline only, not yet with a real one.
 
+Each link gets 60 requests a minute at the gateway; past that it shows a "Too many requests" page and nothing runs. The gateway's log is kept 14 days.
+
+`deploy` and `publish` refuse a folder that seems to hold a secret (AWS or GitHub keys, private keys, `sk-` style keys, `.env` files) and name the file and line. It matches known shapes only, so it can miss one.
+
 ## Passkey links
 
 ```

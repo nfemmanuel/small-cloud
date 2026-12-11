@@ -24,7 +24,7 @@ def get(url, opener=urllib.request.build_opener(), data=None):
         with opener.open(url, data=data, timeout=30) as r:
             return r.status, r.read().decode()
     except urllib.error.HTTPError as e:
-        return e.code, ""
+        return e.code, e.read().decode()
 
 
 failed = []
@@ -73,6 +73,13 @@ try:
     check("sealed app shows data the gateway read for it", "<h1>nfemmanuel/small-cloud</h1>" in page)
     split = share("add", "split", name).split("link: ")[1]
     check("JavaScript app runs behind the gateway", "$3.34" in get(split, data=b"total=10&names=a,b,c")[1])
+    busy = share("add", "comp", name + "-rate").split("link: ")[1]
+    if time.time() % 60 > 15:
+        time.sleep(61 - time.time() % 60)  # start near the top of a minute so all 61 land in it
+    replies = [get(busy) for _ in range(61)]
+    check("a link gets 60 requests a minute", [s for s, _ in replies[:60]] == [200] * 60)
+    check("the 61st is refused with a plain page", replies[60][0] == 429 and "Too many requests" in replies[60][1])
+    check("another link still works meanwhile", get(comp)[0] == 200)
     keyed = share("add", "comp", name + "-passkey", "--passkey").split("link: ")[1]
     # A Node script plays the browser and the passkey. The link goes in by environment, never printed.
     walk = subprocess.run(["node", "scripts/check_passkey.mjs"], env={**os.environ, "LINK": keyed},
@@ -92,6 +99,7 @@ finally:
     share("revoke", "repo-stats", name)
     share("revoke", "comp", name + "-short")
     share("revoke", "comp", name + "-passkey")
+    share("revoke", "comp", name + "-rate")
 check("revoked repo-stats link is refused", get(stats)[0] == 403)
 for tool, url in links.items():
     check(f"revoked {tool} link is refused", get(url)[0] == 403)

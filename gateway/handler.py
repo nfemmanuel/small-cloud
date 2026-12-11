@@ -24,6 +24,7 @@ TABLE = boto3.resource("dynamodb").Table(os.environ["GRANTS_TABLE"])
 LAMBDA = boto3.client("lambda")
 SSM = boto3.client("ssm")  # where secrets are kept, encrypted
 READ_SECONDS, READ_BYTES = 3, 100_000
+PER_MINUTE = 60  # requests one link may make in a clock minute
 
 # The only styling on any page. Apps can't add their own, so they can't hide or cover the line
 # that says what they read.
@@ -105,6 +106,28 @@ def record(app, viewer, result):
     print(json.dumps({"sc_access": result, "app": app, "viewer": viewer, "at": int(time.time())}))
 
 
+def under_limit(grant):
+    """Count this request on the link's grant. False once the link has used up this minute."""
+    minute = int(time.time()) // 60
+    if grant.get("rl_minute") == minute and grant.get("rl_count", 0) >= PER_MINUTE:
+        return False  # already full: refuse without writing anything
+    # The conditions make each write atomic, so requests arriving together can't slip past the limit.
+    add = {"UpdateExpression": "SET rl_count = rl_count + :one",
+           "ConditionExpression": "rl_minute = :m AND rl_count < :max",
+           "ExpressionAttributeValues": {":m": minute, ":one": 1, ":max": PER_MINUTE}}
+    start = {"UpdateExpression": "SET rl_minute = :m, rl_count = :one",
+             "ConditionExpression": "attribute_not_exists(rl_minute) OR rl_minute < :m",
+             "ExpressionAttributeValues": {":m": minute, ":one": 1}}
+    # Add to this minute's count, or start a new minute. If another request started it first, add again.
+    for change in (add, start, add):
+        try:
+            TABLE.update_item(Key={"token_hash": grant["token_hash"]}, **change)
+            return True
+        except TABLE.meta.client.exceptions.ConditionalCheckFailedException:
+            pass
+    return False
+
+
 def verify_passkey(data):
     """Ask the passkey function (passkey/verify.mjs) whether the browser's reply is genuine."""
     reply = LAMBDA.invoke(FunctionName="small-cloud-passkey", Payload=json.dumps(data))
@@ -118,6 +141,9 @@ def lambda_handler(event, context):
     if not grant:
         record(app[:30], None, "refused")
         return say(403, "No access", "This link doesn't work, or access was taken away.")
+    if not under_limit(grant):
+        record(app, grant["name"], "rate-limited")
+        return say(429, "Too many requests", "This link was used too often. Wait a minute, then reload.")
     waiting = claim_step(TABLE, grant, event)
     if waiting:
         record(app, grant["name"], "claim" if waiting["statusCode"] != 403 else "other-device")

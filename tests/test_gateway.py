@@ -14,6 +14,23 @@ SENT = []
 REPLY = {}
 
 
+class Table(base.FakeTable):
+    """Also understands the two rate limit writes."""
+
+    def update_item(self, Key, UpdateExpression, ExpressionAttributeValues, ConditionExpression=""):
+        if "rl_" not in UpdateExpression:
+            return super().update_item(Key=Key, ExpressionAttributeValues=ExpressionAttributeValues)
+        item, v = base.GRANTS[Key["token_hash"]], ExpressionAttributeValues
+        if "rl_count + :one" in UpdateExpression:
+            if item.get("rl_minute") != v[":m"] or item["rl_count"] >= v[":max"]:
+                raise base.AlreadyClaimed
+            item["rl_count"] += 1
+        else:
+            if "rl_minute" in item and item["rl_minute"] >= v[":m"]:
+                raise base.AlreadyClaimed
+            item.update(rl_minute=v[":m"], rl_count=1)
+
+
 class FakeLambda:
     def invoke(self, FunctionName, Payload):
         SENT.append((FunctionName, json.loads(Payload)))
@@ -22,7 +39,7 @@ class FakeLambda:
 
 
 sys.modules["boto3"] = types.SimpleNamespace(
-    resource=lambda _: types.SimpleNamespace(Table=lambda _: base.FakeTable()),
+    resource=lambda _: types.SimpleNamespace(Table=lambda _: Table()),
     client=lambda _: FakeLambda())
 spec = importlib.util.spec_from_file_location("gateway_handler", base.ROOT / "gateway" / "handler.py")
 gateway = importlib.util.module_from_spec(spec)
@@ -106,6 +123,51 @@ class Gateway(unittest.TestCase):
         cookie = base.device_cookie(visit(method="POST"))
         self.assertEqual(visit(method="POST", body="h=a", cookies=[cookie])["statusCode"], 200)
         self.assertEqual(visit(method="POST", body="h=a")["statusCode"], 403)
+
+
+class RateLimit(unittest.TestCase):
+    def setUp(self):
+        base.GRANTS.clear()
+        SENT.clear()
+        REPLY.clear()
+        REPLY["body"] = {"html": "<h1>hi</h1>"}
+        base.grant("tok", "comp")
+        self.addCleanup(setattr, gateway, "time", gateway.time)
+        self.clock(6000)
+
+    def clock(self, now):
+        gateway.time = types.SimpleNamespace(time=lambda: now, monotonic=time.monotonic)
+
+    def test_61st_request_in_a_minute_is_refused_and_runs_nothing(self):
+        self.assertEqual({visit()["statusCode"] for _ in range(60)}, {200})
+        base.GRANTS["manifest#comp"] = {"reads": [{"name": "x"}]}  # reading this would crash the visit
+        out = visit()
+        self.assertEqual(out["statusCode"], 429)
+        self.assertIn("Too many requests", out["body"])
+        self.assertIn("rate-limited", out["log"])
+        self.assertEqual(len(SENT), 60)
+
+    def test_next_minute_starts_over(self):
+        for _ in range(61):
+            visit()
+        self.clock(6060)
+        self.assertEqual(visit()["statusCode"], 200)
+
+    def test_one_busy_link_does_not_slow_another(self):
+        base.grant("other", "comp")
+        for _ in range(61):
+            visit()
+        self.assertEqual(visit(token="other")["statusCode"], 200)
+
+    def test_requests_holding_an_old_copy_of_the_grant_cannot_pass_the_limit(self):
+        stale = dict(next(iter(base.GRANTS.values())))  # read before anything was counted
+        passed = sum(gateway.under_limit(stale) for _ in range(100))
+        self.assertEqual(passed, 60)
+
+    def test_refused_link_is_not_counted(self):
+        base.grant("tok", "comp", revoked="x")
+        self.assertEqual(visit()["statusCode"], 403)
+        self.assertNotIn("rl_count", next(iter(base.GRANTS.values())))
 
 
 if __name__ == "__main__":

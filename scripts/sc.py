@@ -26,6 +26,15 @@ GATEWAY, GATEWAY_ROLE, APP_ROLE = "small-cloud-gateway", "small-cloud-gateway", 
 PASSKEY = "small-cloud-passkey"  # function and role: checks passkey signatures, may only write logs
 VPC_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 LOG_POLICY = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+LOG_DAYS = 14  # how long the gateway's log is kept, so it doesn't cost more every month
+# What a key pasted into code looks like. [ ] stops this file from matching its own pattern.
+SECRETS = {
+    "AWS access key": r"(?:AKIA|ASIA)[0-9A-Z]{16}",
+    "private key": r"-----BEGIN [A-Z ]*PRIVATE[ ]KEY",
+    "GitHub token": r"gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}",
+    "API key": r"(?<![A-Za-z0-9_-])(?:sk-[A-Za-z0-9_-]{20}|(?:sk|rk)_live_[A-Za-z0-9]{16}"
+               r"|xox[abprs]-[0-9A-Za-z-]{20}|AIza[0-9A-Za-z_-]{35})",
+}
 
 
 def aws(*args, ok_fail=False):
@@ -73,10 +82,10 @@ def up():
         "--runtime", "nodejs22.x", "--handler", "verify.handler", "--role", role(PASSKEY, LOG_POLICY),
         "--timeout", "5", "--memory-size", "256"])
     arn = role(GATEWAY_ROLE, LOG_POLICY)
-    # The gateway may read grants, write only the claim and passkey fields, and run apps and the
-    # passkey check. Nothing else.
+    # The gateway may read grants, write only the claim, passkey and rate limit fields, and run apps
+    # and the passkey check. Nothing else.
     writable = ["token_hash", "claimed", "pk_challenge", "pk_challenge_until", "pk_session",
-                "pk_session_until", "pk_public", "pk_credential"]
+                "pk_session_until", "pk_public", "pk_credential", "rl_minute", "rl_count"]
     aws("iam", "put-role-policy", "--role-name", GATEWAY_ROLE, "--policy-name", "gateway",
         "--policy-document", json.dumps({"Version": "2012-10-17", "Statement": [
             {"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": table_arn},
@@ -97,6 +106,9 @@ def up():
             "--action", "lambda:InvokeFunctionUrl", "--principal", "*", "--function-url-auth-type", "NONE")
         aws("lambda", "add-permission", "--function-name", GATEWAY, "--statement-id", "public-url-invoke",
             "--action", "lambda:InvokeFunction", "--principal", "*", "--invoked-via-function-url")
+    logs = f"/aws/lambda/{GATEWAY}"
+    aws("logs", "create-log-group", "--log-group-name", logs, ok_fail=True)  # fails if it already exists
+    aws("logs", "put-retention-policy", "--log-group-name", logs, "--retention-in-days", str(LOG_DAYS))
     print("gateway is up")
 
 
@@ -143,6 +155,23 @@ def read_permissions(folder):
     return reads
 
 
+def find_secrets(folder):
+    """Likely secrets among the files that would be uploaded. Says where, never what."""
+    found = []
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]  # package() leaves these out too
+        for file in files:
+            path = os.path.join(here, file).replace("\\", "/")
+            if file.lower() == ".env" or file.lower().startswith(".env.") or file.lower().endswith(".env"):
+                found.append(f"{path}: .env file")
+                continue
+            with open(path, encoding="latin-1") as f:  # latin-1 can read any file
+                for number, line in enumerate(f, 1):
+                    found += [f"{path} line {number}: looks like a {kind}"
+                              for kind, pattern in SECRETS.items() if re.search(pattern, line)]
+    return found
+
+
 def secret(app, name):
     """Save a secret for one of the app's declared reads. The value never goes on a command line."""
     key = {"token_hash": {"S": f"manifest#{app}"}}
@@ -177,6 +206,12 @@ def deploy(target):
     if not any(os.path.exists(f"{folder}/{f}") for f in ("app.py", "app.mjs")):
         raise SystemExit(f"No app.py or app.mjs in {folder}")
     reads = read_permissions(folder)  # checked before anything is uploaded
+    found = find_secrets(folder)
+    if found:
+        raise SystemExit("Not deployed. This folder seems to hold secrets:\n  " + "\n  ".join(found) +
+                         "\nTake them out. If the app needs a key for an outside site, declare the read in "
+                         "permissions.json\nwith a \"secret\" name, deploy, then save the key with: "
+                         "python scripts/sc.py secret <app> <name>")
     name = f"small-cloud-app-{app}"
     # The app's role has no permissions beyond writing logs and joining the private network.
     arn = role(APP_ROLE, VPC_POLICY)
