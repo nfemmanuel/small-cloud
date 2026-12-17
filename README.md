@@ -2,7 +2,67 @@
 
 CP193 capstone: a cloud for small software. Share a tool you built with one named person through their own link, and revoke it.
 
-Design decisions and the architecture diagram live in the final-year repo under `Capstone/notes/architecture/`.
+## Architecture (as built, 2026-12-16)
+
+Apps behind the gateway. Everything runs on AWS in us-west-1.
+
+```mermaid
+flowchart LR
+    builder["Builder's computer<br/>sc.py, share page"]
+    person["Person with a link"]
+
+    subgraph aws["AWS"]
+        gateway["Gateway Lambda<br/>public URL, checks every visit"]
+        passkey["Passkey check Lambda"]
+        subgraph sealed["Private network: no internet, no DNS"]
+            app["One Lambda per app<br/>Python or JavaScript"]
+        end
+        grants[("small-cloud-grants<br/>link hashes, app manifests")]
+        data[("small-cloud-data<br/>saved data")]
+        secrets["SSM: encrypted secrets"]
+        snapshot["Snapshot Lambda<br/>daily, 09:00 UTC"]
+        copies[("small-cloud-snapshots<br/>kept 30 days")]
+    end
+
+    outside["Declared https sites"]
+
+    person -->|"link, setup code, passkey"| gateway
+    builder -->|"AWS credentials"| grants
+    builder -->|"deploy"| app
+    gateway --> grants
+    gateway --> passkey
+    gateway --> data
+    gateway --> secrets
+    gateway -->|"GET only"| outside
+    gateway -->|"viewer name, form, data, saved"| app
+    data --> snapshot --> copies
+```
+
+What happens on a visit (`gateway/handler.py`). Any failed check stops the request before the app runs.
+
+```mermaid
+flowchart TD
+    a["Request with link token"] --> b{"Link known, not revoked,<br/>not expired, for this app?"}
+    b -->|no| x["403 No access"]
+    b -->|yes| c{"Under 60 requests<br/>this minute?"}
+    c -->|no| y["429"]
+    c -->|yes| d{"Claim and passkey<br/>checks pass?"}
+    d -->|no| z["Setup code, claim or passkey page"]
+    d -->|yes| e["Fetch declared reads, load saved data"]
+    e --> f["Run the sealed app"]
+    f --> g["On a POST, save with a version check"]
+    g --> h["Return the page and log the visit"]
+```
+
+Data stored (DynamoDB):
+
+| Table | One item per | Holds |
+|---|---|---|
+| `small-cloud-grants` | link, plus one manifest per app | token hash, person's name, app, expiry, claim and passkey state, rate count; declared reads |
+| `small-cloud-data` | app | saved JSON (50 KB at most) and a version number |
+| `small-cloud-snapshots` | app per day | a copy of the saved data, deleted after 30 days |
+
+The `rivals` and `video` tools under `tools/` are the earlier standalone kind: one function that both checks the link and runs the tool.
 
 ## Sprint 1 MVP (2026-11-08)
 
